@@ -969,19 +969,13 @@ export default function CanvasStage({ stageRef }) {
         selectedIds,
         (layerId, isMultiSelect) => {
           if (isMultiSelect && layerId) {
-            // Shift+Click: toggle this layer in selection (add if not present, remove if present)
-            if (selectedIds.includes(layerId)) {
-              // Remove from selection
-              setSelected(selectedIds.filter(id => id !== layerId));
-            } else {
-              // Add to selection
-              setSelected([...selectedIds, layerId]);
-            }
+            // Shift+Click: use store's toggleSelection for multi-select
+            toggleSelection(layerId, true);
           } else if (layerId) {
-            // Replace selection with single layer
+            // Single click: replace selection entirely (use setSelected, not toggle)
             setSelected(layerId);
           } else {
-            // Clear selection
+            // Clear selection (clicked empty area)
             setSelected(null);
           }
         },
@@ -2308,7 +2302,6 @@ export default function CanvasStage({ stageRef }) {
             />
             <div style={{ 
               fontSize: 10, 
-              color: '#666', 
               marginTop: 2,
               background: 'rgba(0,0,0,0.7)',
               color: '#fff',

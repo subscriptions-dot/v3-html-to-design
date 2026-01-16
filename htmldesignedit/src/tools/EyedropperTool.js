@@ -1,11 +1,20 @@
 /**
- * Eyedropper Tool - Sample color from canvas
- * Simple tool that gets pixel color at click position
+ * Eyedropper Tool - Sample color AND full appearance from canvas/objects
+ * Illustrator-style: copies fill, stroke, gradient, text styles, effects
  */
 
 export class EyedropperTool {
   constructor() {
     this.onColorPicked = null;
+    this.onStylePicked = null;
+    this.mode = 'color'; // 'color' or 'appearance' (Illustrator has both)
+  }
+
+  /**
+   * Set mode: 'color' for just color, 'appearance' for full style copy
+   */
+  setMode(mode) {
+    this.mode = mode;
   }
 
   /**
@@ -41,6 +50,137 @@ export class EyedropperTool {
     }
     
     return null;
+  }
+
+  /**
+   * Sample full appearance from a node (Illustrator-style)
+   * Copies fill, stroke, gradient, shadow, text styles, etc.
+   * @param {Object} sourceNode - The node to sample from
+   * @param {Object} targetNode - The node to apply styles to
+   * @param {Function} updateNode - Callback to update node
+   */
+  sampleAppearance(sourceNode, targetNode, updateNode) {
+    if (!sourceNode || !targetNode) return null;
+    
+    const appearance = this.extractAppearance(sourceNode);
+    
+    if (updateNode && appearance) {
+      // Apply appearance to target node based on its type
+      const applicableStyles = {};
+      
+      // Copy fill (solid or gradient)
+      if (targetNode.type === 'rect' || targetNode.type === 'circle' || 
+          targetNode.type === 'polygon' || targetNode.type === 'star') {
+        if (appearance.fill) applicableStyles.fill = appearance.fill;
+        if (appearance.fillLinearGradientColorStops) {
+          applicableStyles.fillLinearGradientColorStops = appearance.fillLinearGradientColorStops;
+          applicableStyles.fillLinearGradientStartPoint = appearance.fillLinearGradientStartPoint;
+          applicableStyles.fillLinearGradientEndPoint = appearance.fillLinearGradientEndPoint;
+        }
+        if (appearance.fillRadialGradientColorStops) {
+          applicableStyles.fillRadialGradientColorStops = appearance.fillRadialGradientColorStops;
+          applicableStyles.fillRadialGradientStartPoint = appearance.fillRadialGradientStartPoint;
+          applicableStyles.fillRadialGradientEndPoint = appearance.fillRadialGradientEndPoint;
+          applicableStyles.fillRadialGradientStartRadius = appearance.fillRadialGradientStartRadius;
+          applicableStyles.fillRadialGradientEndRadius = appearance.fillRadialGradientEndRadius;
+        }
+      }
+      
+      // Copy stroke
+      if (appearance.stroke) applicableStyles.stroke = appearance.stroke;
+      if (appearance.strokeWidth) applicableStyles.strokeWidth = appearance.strokeWidth;
+      
+      // Copy shadow/effects
+      if (appearance.shadowColor) {
+        applicableStyles.shadowColor = appearance.shadowColor;
+        applicableStyles.shadowBlur = appearance.shadowBlur;
+        applicableStyles.shadowOffsetX = appearance.shadowOffsetX;
+        applicableStyles.shadowOffsetY = appearance.shadowOffsetY;
+        applicableStyles.shadowOpacity = appearance.shadowOpacity;
+        applicableStyles.shadowEnabled = appearance.shadowEnabled;
+      }
+      
+      // Copy text styles (only if both are text)
+      if (sourceNode.type === 'text' && targetNode.type === 'text') {
+        if (appearance.fontSize) applicableStyles.fontSize = appearance.fontSize;
+        if (appearance.fontFamily) applicableStyles.fontFamily = appearance.fontFamily;
+        if (appearance.fontWeight) applicableStyles.fontWeight = appearance.fontWeight;
+        if (appearance.fontStyle) applicableStyles.fontStyle = appearance.fontStyle;
+        if (appearance.textDecoration) applicableStyles.textDecoration = appearance.textDecoration;
+        if (appearance.align) applicableStyles.align = appearance.align;
+        if (appearance.letterSpacing) applicableStyles.letterSpacing = appearance.letterSpacing;
+        if (appearance.lineHeight) applicableStyles.lineHeight = appearance.lineHeight;
+      }
+      
+      // Copy opacity
+      if (appearance.opacity !== undefined) applicableStyles.opacity = appearance.opacity;
+      
+      updateNode(targetNode.id, applicableStyles, { withHistory: true });
+      
+      return applicableStyles;
+    }
+    
+    return appearance;
+  }
+
+  /**
+   * Extract full appearance from a node
+   * @param {Object} node - Source node
+   * @returns {Object} - Appearance object with all style properties
+   */
+  extractAppearance(node) {
+    if (!node) return null;
+    
+    const appearance = {
+      // Basic fill
+      fill: node.fill,
+      
+      // Linear gradient
+      fillLinearGradientColorStops: node.fillLinearGradientColorStops,
+      fillLinearGradientStartPoint: node.fillLinearGradientStartPoint,
+      fillLinearGradientEndPoint: node.fillLinearGradientEndPoint,
+      
+      // Radial gradient
+      fillRadialGradientColorStops: node.fillRadialGradientColorStops,
+      fillRadialGradientStartPoint: node.fillRadialGradientStartPoint,
+      fillRadialGradientEndPoint: node.fillRadialGradientEndPoint,
+      fillRadialGradientStartRadius: node.fillRadialGradientStartRadius,
+      fillRadialGradientEndRadius: node.fillRadialGradientEndRadius,
+      
+      // Stroke
+      stroke: node.stroke,
+      strokeWidth: node.strokeWidth,
+      
+      // Shadow/Effects
+      shadowColor: node.shadowColor,
+      shadowBlur: node.shadowBlur,
+      shadowOffsetX: node.shadowOffsetX,
+      shadowOffsetY: node.shadowOffsetY,
+      shadowOpacity: node.shadowOpacity,
+      shadowEnabled: node.shadowEnabled,
+      
+      // Text styles
+      fontSize: node.fontSize,
+      fontFamily: node.fontFamily,
+      fontWeight: node.fontWeight,
+      fontStyle: node.fontStyle,
+      textDecoration: node.textDecoration,
+      align: node.align,
+      letterSpacing: node.letterSpacing,
+      lineHeight: node.lineHeight,
+      
+      // Opacity
+      opacity: node.opacity
+    };
+    
+    // Remove undefined values
+    Object.keys(appearance).forEach(key => {
+      if (appearance[key] === undefined) {
+        delete appearance[key];
+      }
+    });
+    
+    return appearance;
   }
 
   /**

@@ -68,7 +68,16 @@ export const useEditorStore = create((set, get) => ({
 
   clearGuides: () => set({ guides: [] }),
 
-  setSelected: (id) => set({ selectedIds: [id] }), // Single selection
+  setSelected: (idOrIds) => {
+    // Handle single id, array of ids, null, or undefined
+    if (idOrIds === null || idOrIds === undefined) {
+      set({ selectedIds: [] }); // Clear selection
+    } else if (Array.isArray(idOrIds)) {
+      set({ selectedIds: idOrIds }); // Multiple selection
+    } else {
+      set({ selectedIds: [idOrIds] }); // Single selection
+    }
+  },
   
   toggleSelection: (id, isShiftKey) => {
     set((s) => {

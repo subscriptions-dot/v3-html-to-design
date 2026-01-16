@@ -34,6 +34,7 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
     const offsetY = y - (psd.height / 2);
     
     const nodes = [];
+    let globalZIndex = 0; // Track layer order
 
     const imageDataToDataUrl = (imageData) => {
        const canvas = document.createElement('canvas');
@@ -129,6 +130,7 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                 visible: !layer.hidden, // Preserve visibility from PSD
                 globalCompositeOperation: mapBlendMode(layer.blendMode),
                 locked: false,
+                zIndex: globalZIndex++,
                 ...extractEffects(layer)
             };
             
@@ -143,44 +145,89 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
             return;
         }
 
-        // Text Layer Handling
+        // Text Layer Handling - Try multiple sources for text data
+        let textExtracted = false;
+        
+        // Try layer.text.text first (standard text layer)
         if (layer.text && layer.text.text) {
             try {
-                // Extract basic text properties
                 const textData = layer.text;
-                // ag-psd text style handling - simplistic approach
-                // Check direct style or font info
-                const fontSize = textData.style?.fontSize || 24;
-                const fillColor = textData.style?.fillColor;
-                const fill = rgbToHex(fillColor);
+                
+                // Extract font/size/color from various possible locations
+                let fontSize = 24;
+                let fontFamily = "Arial";
+                let fillColor = "#000000";
+                let fontWeight = "normal";
+                let fontStyle = "normal";
+                
+                // Check style object
+                if (textData.style) {
+                    fontSize = textData.style.fontSize || fontSize;
+                    fontFamily = textData.style.font?.name || textData.style.fontName || fontFamily;
+                    if (textData.style.fillColor) {
+                        fillColor = rgbToHex(textData.style.fillColor);
+                    }
+                    if (textData.style.fontStyle) {
+                        fontWeight = textData.style.fontStyle.includes('Bold') ? 'bold' : 'normal';
+                        fontStyle = textData.style.fontStyle.includes('Italic') ? 'italic' : 'normal';
+                    }
+                }
+                
+                // Check engineData (Photoshop stores rich text here)
+                if (textData.engineData?.EngineDict?.StyleRun?.RunArray?.[0]?.StyleSheet?.StyleSheetData) {
+                    const styleData = textData.engineData.EngineDict.StyleRun.RunArray[0].StyleSheet.StyleSheetData;
+                    if (styleData.FontSize) fontSize = Math.round(styleData.FontSize);
+                    if (styleData.FillColor?.Values) {
+                        const vals = styleData.FillColor.Values;
+                        if (vals.length >= 4) {
+                            fillColor = rgbToHex({ r: vals[1] * 255, g: vals[2] * 255, b: vals[3] * 255 });
+                        }
+                    }
+                }
+                
+                // Extract alignment
+                let align = 'left';
+                if (textData.paragraphStyle?.justification) {
+                    const just = textData.paragraphStyle.justification;
+                    if (just === 'center') align = 'center';
+                    else if (just === 'right') align = 'right';
+                }
                 
                 const textNode = {
                     id: nanoid(),
                     type: "text",
                     name: layer.name || "Text",
-                    text: textData.text.replace(/\r/g, '\n'), // PSD uses CR often
+                    text: textData.text.replace(/\r/g, '\n'),
                     x: offsetX + (layer.left || 0),
                     y: offsetY + (layer.top || 0),
                     fontSize: fontSize,
-                    fill: fill,
-                    fontFamily: textData.style?.font?.name || "Arial",
-                    align: 'left',
+                    fill: fillColor,
+                    fontFamily: fontFamily,
+                    fontWeight: fontWeight,
+                    fontStyle: fontStyle,
+                    align: align,
                     opacity: layer.opacity != null ? layer.opacity : 1,
                     rotation: 0,
                     visible: !layer.hidden,
                     draggable: true,
+                    zIndex: globalZIndex++,
                     globalCompositeOperation: mapBlendMode(layer.blendMode),
                     ...extractEffects(layer)
                 };
                 
                 if (parentId) textNode.parentId = parentId;
                 
-                console.log(`  📝 Imported Text: "${textNode.text.substring(0, 20)}..."`);
+                console.log(`  📝 Imported Text: "${textNode.text.substring(0, 30)}..." (${fontSize}px ${fontFamily})`);
                 nodes.push(textNode);
-                return; // Stop processing this layer (don't make it an image)
+                textExtracted = true;
             } catch (err) {
-                console.warn("⚠️ Text import failed, falling back to image:", err);
+                console.warn("⚠️ Text style extraction failed:", err);
             }
+        }
+        
+        // If text was successfully extracted, don't create an image
+        if (textExtracted) {
+            return;
         }
 
         // Regular layer (not a group)
@@ -211,6 +258,7 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                 opacity: layer.opacity != null ? layer.opacity : 1,
                 rotation: 0,
                 visible: !layer.hidden,
+                zIndex: globalZIndex++,
                 globalCompositeOperation: mapBlendMode(layer.blendMode),
                 ...extractEffects(layer)
             };
