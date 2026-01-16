@@ -603,13 +603,31 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
     }
 
     if (hasBgColor || hasGradient || hasBorder) {
+       // Calculate border-radius correctly (handle percentage values like "50%")
+       let borderRadius = 0;
+       const brValue = cs.borderRadius;
+       if (brValue) {
+         if (brValue.includes('%')) {
+           // For percentage border-radius, calculate based on element dimensions
+           const brPercent = parseFloat(brValue) / 100;
+           // Use the smaller dimension for consistent circular shapes
+           borderRadius = Math.min(w, h) * brPercent * 0.5;
+         } else {
+           borderRadius = (parseFloat(brValue) || 0) * scale;
+         }
+       }
+       
+       // Determine if this is a circle/ellipse (border-radius >= half of min dimension)
+       const isCircle = borderRadius >= Math.min(w, h) * 0.5 - 1;
+       
        const node = {
-         id: "rect-" + nanoid(6),
-         type: "rect", name: "Block",
+         id: isCircle ? "ellipse-" + nanoid(6) : "rect-" + nanoid(6),
+         type: isCircle ? "ellipse" : "rect",
+         name: isCircle ? "Circle" : "Block",
          x, y, w, h,
          stroke: hasBorder ? borderCol : null,
          strokeWidth: hasBorder ? (parseFloat(cs.borderWidth) || 0) * scale : 0,
-         radius: (parseFloat(cs.borderRadius)||0) * scale,
+         radius: isCircle ? 0 : borderRadius, // Ellipse doesn't need radius
          ...commonProps
        };
 
