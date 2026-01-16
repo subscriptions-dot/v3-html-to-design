@@ -551,12 +551,12 @@ function buildIFrame(html, viewportW = 1080, viewportH = 1350) {
   return new Promise((resolve) => {
     const iframe = document.createElement("iframe");
     Object.assign(iframe.style, {
-      position: "fixed", left: "0", top: "0", // Visible!
+      position: "fixed", left: "-9999px", top: "-9999px", // Off-screen to avoid flash
       width: viewportW + "px", height: viewportH + "px",
-      border: "0", opacity: "1", pointerEvents: "none", background: "white",
-      zIndex: "9999" // Ensure it renders on top
+      border: "0", opacity: "0", pointerEvents: "none", background: "white",
+      visibility: "hidden", zIndex: "-1"
     });
-    iframe.setAttribute("sandbox", "allow-same-origin allow-scripts"); // Minimal
+    iframe.setAttribute("sandbox", "allow-same-origin allow-scripts");
     document.body.appendChild(iframe);
 
     iframe.onload = async () => {
