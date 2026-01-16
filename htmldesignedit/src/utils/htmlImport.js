@@ -1,0 +1,891 @@
+import { nanoid } from "nanoid";
+import { toPng } from "html-to-image";
+
+const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "META", "LINK", "HEAD", "TITLE", "NOSCRIPT"]);
+
+/**
+ * Helper: Parse Color to Hex/RGBA
+ * Returns explicit hex for opaque colors, or rgba string for transparent ones.
+ * Returns "transparent" for fully transparent colors.
+ */
+function parseColor(color) {
+  if (!color || color === "transparent" || color === "rgba(0, 0, 0, 0)" || color === "rgba(0,0,0,0)") return "transparent";
+  if (color.startsWith("#")) return color;
+
+  const m = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*(\d*\.?\d+))?\)/);
+  if (!m) return "#000000";
+
+  const r = parseInt(m[1], 10);
+  const g = parseInt(m[2], 10);
+  const b = parseInt(m[3], 10);
+  const a = m[4] !== undefined ? parseFloat(m[4]) : 1;
+
+  if (a === 0) return "transparent";
+  if (a < 1) return `rgba(${r}, ${g}, ${b}, ${a})`;
+
+  const toHex = (n) => {
+    const hex = n.toString(16);
+    return hex.length === 1 ? "0" + hex : hex;
+  };
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/**
+ * 0a. Helper: Fetch Icon SVG from Iconify API (no auth needed)
+ */
+async function fetchIconSVG(iconClass) {
+  // Extract icon name: "ri-lightbulb-flash-line" → "lightbulb-flash-line"
+  const match = iconClass.match(/ri-([\w-]+)/);
+  if (!match) return null;
+  
+  const iconName = match[1];
+  try {
+    const response = await fetch(`https://api.iconify.design/ri/${iconName}.svg`, {
+      method: 'GET',
+      cache: 'force-cache' // Cache for performance
+    });
+    if (response.ok) {
+      const svgText = await response.text();
+      console.log(`  ✅ Fetched icon: ${iconName}`);
+      return svgText;
+    }
+  } catch (err) {
+    console.warn(`  ⚠️ Failed to fetch icon: ${iconName}`, err.message);
+  }
+  return null;
+}
+
+/**
+ * 0b. Helper: Replace Icon Fonts with SVG in DOM
+ */
+async function convertIconsToSVG(doc, win) {
+  const iconElements = doc.querySelectorAll('[class*="ri-"]');
+  console.log(`🔍 Found ${iconElements.length} icon elements`);
+  
+  let converted = 0;
+  for (const iconEl of iconElements) {
+    const iconClass = Array.from(iconEl.classList).find(c => c.startsWith('ri-'));
+    if (!iconClass) continue;
+    
+    const svgText = await fetchIconSVG(iconClass);
+    if (svgText) {
+      // Create temporary container to parse SVG
+      const temp = doc.createElement('div');
+      temp.innerHTML = svgText;
+      const svg = temp.querySelector('svg');
+      
+      if (svg) {
+        // Copy computed styles to SVG (use iframe window)
+        const cs = win.getComputedStyle(iconEl);
+        svg.setAttribute('width', cs.fontSize);
+        svg.setAttribute('height', cs.fontSize);
+        
+        // Get actual color value (not 'currentColor')
+        const fillColor = cs.color && cs.color !== 'currentColor' ? cs.color : '#ffffff';
+        svg.style.fill = parseColor(fillColor);
+        
+        // Also set fill on all path elements inside SVG
+        const paths = svg.querySelectorAll('path, circle, rect, polygon');
+        paths.forEach(p => {
+          p.setAttribute('fill', parseColor(fillColor));
+        });
+        
+        // Replace icon element with SVG
+        iconEl.replaceWith(svg);
+        converted++;
+      }
+    }
+  }
+  
+  console.log(`✅ Converted ${converted}/${iconElements.length} icons to SVG`);
+  return converted;
+}
+
+
+/**
+ * 0. Helper: Rasterize Element to PNG
+ */
+async function rasterizeElement(doc, selector, width, height) {
+  const el = doc.querySelector(selector);
+  if (!el) return null;
+
+  try {
+     console.log(`Rasterizing: ${selector}...`);
+     const pngPromise = toPng(el, {
+        width, height,
+        pixelRatio: 1,
+        style: { transform: 'none' }, // simplified style
+        cacheBust: true,
+     });
+     
+     const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error("Timeout")), 5000) // 5 sec for complex effects
+     );
+
+     const dataUrl = await Promise.race([pngPromise, timeoutPromise]);
+     console.log(`Rasterized ${selector} Success.`);
+     return dataUrl;
+  } catch (err) {
+     console.warn("Rasterize failed (or timed out) for", selector, err);
+     return null;
+  }
+}
+
+/**
+ * 1. Helper: Parse CSS Linear Gradient
+ */
+function parseGradient(cssImage, width, height) {
+  if (!cssImage || !cssImage.includes("linear-gradient")) return null;
+
+  const match = cssImage.match(/linear-gradient\((.*)\)/);
+  if (!match) return null;
+
+  let content = match[1];
+  const parts = content.split(/,(?![^(]*\))/).map(s => s.trim());
+  if (parts.length < 2) return null;
+
+  let angle = 180; 
+  let stopStartIndex = 0;
+  
+  const first = parts[0];
+  if (first.includes("deg")) {
+    angle = parseFloat(first);
+    stopStartIndex = 1;
+  } else if (first.startsWith("to ")) {
+    const side = first.replace("to ", "");
+    if (side === "top") angle = 0;
+    if (side === "bottom") angle = 180;
+    if (side === "left") angle = 270;
+    if (side === "right") angle = 90;
+    stopStartIndex = 1;
+  }
+
+  const rawStops = parts.slice(stopStartIndex);
+  const stops = [];
+  
+  rawStops.forEach((s, i) => {
+    const spaceHigh = s.lastIndexOf(" ");
+    let color = s;
+    let pos = i / Math.max(1, rawStops.length - 1);
+
+    if (spaceHigh > 0) {
+      const pStr = s.substring(spaceHigh + 1);
+      const cStr = s.substring(0, spaceHigh);
+      if (pStr.includes("%")) {
+         color = cStr;
+         pos = parseFloat(pStr) / 100;
+      }
+    }
+    stops.push(pos);
+    stops.push(parseColor(color));
+  });
+
+  let start = { x: 0, y: 0 };
+  let end = { x: 0, y: height };
+
+  if (Math.abs(angle - 180) < 5) { start = { x: 0, y: 0 }; end = { x: 0, y: height }; }
+  else if (Math.abs(angle - 90) < 5) { start = { x: 0, y: 0 }; end = { x: width, y: 0 }; }
+  else if (Math.abs(angle - 0) < 5 || Math.abs(angle - 360) < 5) { start = { x: 0, y: height }; end = { x: 0, y: 0 }; }
+  else if (Math.abs(angle - 270) < 5) { start = { x: width, y: 0 }; end = { x: 0, y: 0 }; }
+
+  return {
+    fillLinearGradientStartPoint: start,
+    fillLinearGradientEndPoint: end,
+    fillLinearGradientColorStops: stops,
+    fillPriority: 'linear-gradient'
+  };
+}
+
+/**
+ * 2. Helper: Check Visibility
+ */
+function isVisible(el, win) {
+  if (!el || !el.getBoundingClientRect) return false;
+  const cs = win.getComputedStyle(el);
+  if (cs.display === "none" || cs.visibility === "hidden") return false;
+  
+  // Keep text with stroke even if transparent (e.g., outline text)
+  const hasTextStroke = cs.webkitTextStroke && cs.webkitTextStroke !== 'none' && cs.webkitTextStroke !== '0px';
+  if (hasTextStroke) return true;
+  
+  if (parseFloat(cs.opacity || "1") <= 0) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 1 && r.height < 1) return false;
+  return true;
+}
+
+/**
+ * 3. Core: Detect Artboard Bounds
+ */
+function detectArtboard(doc, win) {
+  const metaW = doc.querySelector('meta[name="artboard-width"]')?.content;
+  const metaH = doc.querySelector('meta[name="artboard-height"]')?.content;
+  if (metaW && metaH) return { width: +metaW, height: +metaH, minX: 0, minY: 0 };
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const els = Array.from(doc.body.querySelectorAll("*"));
+  let found = false;
+
+  for (const el of els) {
+    if (SKIP_TAGS.has(el.tagName)) continue;
+    if (!isVisible(el, win)) continue;
+
+    const r = el.getBoundingClientRect();
+    minX = Math.min(minX, r.left);
+    minY = Math.min(minY, r.top);
+    maxX = Math.max(maxX, r.right);
+    maxY = Math.max(maxY, r.bottom);
+    found = true;
+  }
+
+  if (!found || !Number.isFinite(minX)) {
+    return { width: 1080, height: 1350, minX: 0, minY: 0 };
+  }
+
+  return {
+    width: Math.ceil(maxX - minX) || 1080,
+    height: Math.ceil(maxY - minY) || 1350,
+    minX: Number.isFinite(minX) ? minX : 0,
+    minY: Number.isFinite(minY) ? minY : 0
+  };
+}
+
+/**
+ * 3.1 Core: Detect Page Gradient
+ */
+function detectPageGradient(doc, win) {
+  const body = doc.body;
+  const bcs = win.getComputedStyle(body);
+  if (bcs.backgroundImage && bcs.backgroundImage.includes("gradient")) {
+     return { css: bcs.backgroundImage, src: "body" };
+  }
+  const els = Array.from(body.children);
+  const vW = Math.max(doc.documentElement.clientWidth, win.innerWidth || 0);
+  const vH = Math.max(doc.documentElement.clientHeight, win.innerHeight || 0);
+
+  for (const el of els) {
+     if (SKIP_TAGS.has(el.tagName)) continue;
+     const r = el.getBoundingClientRect();
+     if (r.width >= vW * 0.9 && r.height >= vH * 0.9) {
+        const cs = win.getComputedStyle(el);
+        if (cs.backgroundImage && cs.backgroundImage.includes("gradient")) {
+           return { css: cs.backgroundImage, src: "wrapper" };
+        }
+     }
+  }
+  return null;
+}
+
+/**
+ * 4. Helper: Image Fetch
+ */
+async function imgToDataURL(src) {
+  try {
+    const res = await fetch(src, { mode: "cors", cache: "no-cache" });
+    if (!res.ok) throw new Error("img fetch failed");
+    const blob = await res.blob();
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  } catch {
+    return src;
+  }
+}
+
+/**
+ * 5. Core: DOM -> Nodes Mapping
+ */
+function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
+  const els = Array.from(doc.body.querySelectorAll("*"));
+  const out = [];
+
+  const srcW = Math.max(1, bounds.width || 1);
+  const srcH = Math.max(1, bounds.height || 1);
+
+  let scale = 1, ox = 0, oy = 0;
+
+  if (fitMode === "fit") {
+    const sx = page.width / srcW;
+    const sy = page.height / srcH;
+    scale = Math.min(sx, sy) || 1;
+    ox = (page.width - srcW * scale) / 2;
+    oy = (page.height - srcH * scale) / 2;
+  } else if (fitMode === "fill") {
+    const sx = page.width / srcW;
+    const sy = page.height / srcH;
+    scale = Math.max(sx, sy) || 1;
+    ox = (page.width - srcW * scale) / 2;
+    oy = (page.height - srcH * scale) / 2;
+  } else {
+    scale = 1;
+    ox = (page.width - srcW) / 2;
+    oy = (page.height - srcH) / 2;
+  }
+  
+  // Ensure valid numbers
+  ox = isNaN(ox) ? 0 : ox;
+  oy = isNaN(oy) ? 0 : oy;
+  scale = isNaN(scale) ? 1 : scale;
+
+  const globalGradient = detectPageGradient(doc, win);
+
+  if (includeBg) {
+    const bcs = win.getComputedStyle(doc.body);
+    let bg = bcs.backgroundColor;
+    if (!bg || bg === "rgba(0, 0, 0, 0)" || bg === "transparent") {
+       bg = "#ffffff";
+    }
+
+    const bgNode = {
+      id: "bg-base-" + nanoid(6),
+      type: "rect", name: "Page BG",
+      x: 0, y: 0, w: page.width || 1080, h: page.height || 1350,
+      stroke: null, opacity: 1, rotation: 0,
+      locked: true, visible: true, zIndex: -999
+    };
+
+    if (globalGradient) {
+       const gradProps = parseGradient(globalGradient.css, page.width, page.height);
+       if (gradProps) Object.assign(bgNode, gradProps);
+       else bgNode.fill = parseColor(bg);
+    } else {
+       bgNode.fill = parseColor(bg);
+    }
+    
+    out.push(bgNode);
+  }
+
+  for (const el of els) {
+    if (SKIP_TAGS.has(el.tagName)) continue;
+    if (!isVisible(el, win)) continue;
+
+    const r = el.getBoundingClientRect();
+    const cs = win.getComputedStyle(el);
+    const tag = el.tagName;
+
+    const x = ox + (r.left - bounds.minX) * scale;
+    const y = oy + (r.top - bounds.minY) * scale;
+    const w = r.width * scale;
+    const h = r.height * scale;
+    
+    // Check validity
+    if (isNaN(x) || isNaN(y) || isNaN(w) || isNaN(h)) continue;
+
+    let blurRadius = 0;
+    if (cs.filter && cs.filter.includes("blur")) {
+      const bMatch = cs.filter.match(/blur\((\d+(?:\.\d+)?)px\)/);
+      if (bMatch) blurRadius = (parseFloat(bMatch[1]) || 0) * scale;
+    }
+
+    let blendMode = undefined;
+    if (cs.mixBlendMode && cs.mixBlendMode !== "normal") {
+       blendMode = cs.mixBlendMode;
+    }
+
+    if (w < 1 || h < 1) continue;
+
+    const commonProps = {
+      opacity: isNaN(parseFloat(cs.opacity)) ? 1 : parseFloat(cs.opacity),
+      rotation: 0,
+      locked: false, 
+      visible: true,
+      blurRadius,
+      globalCompositeOperation: blendMode,
+    };
+
+    if (tag === "IMG") {
+      const src = el.getAttribute("src");
+      if (src) {
+        out.push({
+          id: "img-" + nanoid(6),
+          type: "image", name: "Image",
+          x, y, w, h,
+          src,
+          ...commonProps
+        });
+      }
+      continue;
+    }
+
+    // Handle SVG elements (converted icons)
+    if (tag === "svg") {  // lowercase - browser returns "svg" not "SVG"
+       // Convert SVG to data URL synchronously
+       const svgData = new XMLSerializer().serializeToString(el);
+       const base64 = btoa(unescape(encodeURIComponent(svgData)));
+       const dataUrl = `data:image/svg+xml;base64,${base64}`;
+       
+       out.push({
+         id: "svg-" + nanoid(6),
+         type: "image",
+         name: "Icon",
+         x, y, w, h,
+         src: dataUrl,
+         ...commonProps
+       });
+       continue;
+    }
+
+    let directText = "";
+    el.childNodes.forEach(c => {
+       if (c.nodeType === 3) directText += c.textContent;
+    });
+    directText = directText.replace(/\s+/g, " ").trim();
+
+    const bgImg = cs.backgroundImage;
+    const bgClip = cs.webkitBackgroundClip || cs.backgroundClip;
+    const isTextGradient = (bgClip === "text") && bgImg && bgImg.includes("gradient");
+
+    const fontSize = Math.max(6, Math.round((parseFloat(cs.fontSize) || 16) * scale));
+
+    if (directText.length > 0) {
+       const lineH = (parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.2)) / (parseFloat(cs.fontSize) || 16) || 1.2;
+       const textHeight = Math.max(10, Math.round(fontSize * lineH * 1.2));
+
+       const textNode = {
+         id: "txt-" + nanoid(6),
+         type: "text", name: tag,
+         x, y,
+         text: directText,
+         fontSize,
+         fontFamily: (cs.fontFamily || "Inter").split(",")[0].replace(/['"]/g, "").trim(),
+         fill: parseColor(cs.color || "#000"),
+         width: w,
+         height: textHeight,
+         align: cs.textAlign || 'left',
+         letterSpacing: parseFloat(cs.letterSpacing) || 0,
+         lineHeight: lineH,
+         fontStyle: (cs.fontWeight >= 600 || cs.fontWeight === "bold" ? "bold " : "") + (cs.fontStyle === "italic" ? "italic" : ""),
+         ...commonProps
+       };
+
+       // Handle webkit-text-stroke for outline text
+       const strokeStyle = cs.webkitTextStroke;
+       if (strokeStyle && strokeStyle !== 'none' && strokeStyle !== '0px') {
+         // Parse "2px #fff" format
+         const match = strokeStyle.match(/([\d.]+)px\s+(.+)/);
+         if (match) {
+           textNode.stroke = parseColor(match[2]); // Color
+           textNode.strokeWidth = (parseFloat(match[1]) || 0) * scale; // Width
+           
+           // If fill is transparent, use stroke color as fill for better visibility
+           if (cs.color === 'transparent' || cs.color === 'rgba(0, 0, 0, 0)') {
+             textNode.fill = parseColor(match[2]); // Use stroke color
+           }
+         }
+       }
+
+       if (isTextGradient) {
+         const grad = parseGradient(bgImg, w, fontSize * 1.5); 
+         if (grad) {
+            Object.assign(textNode, grad);
+            textNode.fillPriority = 'linear-gradient'; 
+         }
+       }
+
+       out.push(textNode);
+    }
+
+    const bg = cs.backgroundColor;
+    const bgParsed = parseColor(bg);
+    const hasBgColor = bgParsed !== "transparent";
+    const hasGradient = bgImg && bgImg.includes("linear-gradient");
+    
+    // Check border
+    const borderCol = parseColor(cs.borderColor);
+    const hasBorder = cs.borderWidth && (parseFloat(cs.borderWidth) || 0) > 0 && 
+                      cs.borderStyle && cs.borderStyle !== 'none' &&
+                      borderCol !== "transparent";
+    
+    if (isTextGradient) {
+       continue; 
+    }
+
+    if (hasGradient && globalGradient && bgImg === globalGradient.css) {
+        if (w >= page.width * 0.9 && h >= page.height * 0.9) {
+           continue; 
+        }
+    }
+
+    if (hasBgColor || hasGradient || hasBorder) {
+       const node = {
+         id: "rect-" + nanoid(6),
+         type: "rect", name: "Block",
+         x, y, w, h,
+         stroke: hasBorder ? borderCol : null,
+         strokeWidth: hasBorder ? (parseFloat(cs.borderWidth) || 0) * scale : 0,
+         radius: (parseFloat(cs.borderRadius)||0) * scale,
+         ...commonProps
+       };
+
+       if (hasGradient) {
+         const grad = parseGradient(bgImg, w, h);
+         if (grad) Object.assign(node, grad);
+         else node.fill = parseColor(bg || "transparent"); 
+       } else if (hasBgColor) {
+         node.fill = parseColor(bg);
+       } else {
+         // Border-only element (no fill)
+         node.fill = "transparent";
+       }
+
+       if (directText.length > 0) {
+          const txtNode = out.pop();
+          out.push(node);
+          out.push(txtNode);
+       } else {
+          out.push(node);
+       }
+    }
+  }
+
+  return out;
+}
+
+/**
+ * 6. Helper: Build Sandbox
+ */
+function buildIFrame(html, viewportW = 1080, viewportH = 1350) {
+  return new Promise((resolve) => {
+    const iframe = document.createElement("iframe");
+    Object.assign(iframe.style, {
+      position: "fixed", left: "0", top: "0", // Visible!
+      width: viewportW + "px", height: viewportH + "px",
+      border: "0", opacity: "1", pointerEvents: "none", background: "white",
+      zIndex: "9999" // Ensure it renders on top
+    });
+    iframe.setAttribute("sandbox", "allow-same-origin allow-scripts"); // Minimal
+    document.body.appendChild(iframe);
+
+    iframe.onload = async () => {
+      const doc = iframe.contentDocument;
+      const win = iframe.contentWindow;
+      
+      const style = doc.createElement("style");
+      style.textContent = "html, body { margin:0; padding:0; overflow:hidden; } * { box-sizing:border-box; }";
+      doc.head.appendChild(style);
+      
+      // Inject Fonts or scripts if needed?
+      
+      await new Promise(r => setTimeout(r, 2000)); // Wait 2s for CDN fonts (e.g., Remix Icons)
+      try { await doc.fonts?.ready; } catch{}
+      await new Promise(r => setTimeout(r, 500)); // Extra buffer for slow CDN
+      
+      resolve({ iframe, doc, win });
+    };
+    iframe.srcdoc = html;
+  });
+}
+
+/**
+ * 7. EXPORTED APIs
+ */
+export async function analyzeHtmlForWizard(html, probeViewport = { w: 1200, h: 1600 }) {
+  const { iframe, doc, win } = await buildIFrame(html, probeViewport.w, probeViewport.h);
+  const detected = detectArtboard(doc, win);
+  document.body.removeChild(iframe);
+  return {
+    detected: { width: detected.width || 1080, height: detected.height || 1350 },
+    bounds: detected 
+  };
+}
+
+export async function importHtmlToNodes(html, options) {
+  console.log("🟢 importHtmlToNodes START", options);
+  
+  const {
+    viewportW, viewportH,
+    pageW, pageH,
+    fitMode,  
+    includeBg = true,
+    inlineImages = true,
+  } = options;
+
+  console.log("🟡 Building iframe...");
+  const { iframe, doc, win } = await buildIFrame(html, viewportW, viewportH);
+  console.log("✅ Iframe built");
+  
+  // Re-detect with official viewport to be safe
+  console.log("🟡 Detecting artboard...");
+  const bounds = detectArtboard(doc, win); 
+  console.log("✅ Artboard detected:", bounds);
+  
+  // Capture dimensions needed for rasterization
+  const captureW = bounds.width;
+  const captureH = bounds.height;
+
+  // Convert icon fonts to SVG before rasterization
+  console.log("🔄 Converting icon fonts to SVG...");
+  await convertIconsToSVG(doc, win);
+
+  // Helper: Toggle text visibility
+  const toggleTextVisibility = (shouldHide) => {
+    const all = doc.querySelectorAll('*');
+    for (const el of all) {
+      if (SKIP_TAGS.has(el.tagName)) continue;
+      // Check if element has direct text content
+      let hasText = false;
+      for (const c of el.childNodes) {
+        if (c.nodeType === 3 && c.textContent.trim().length > 0) {
+          hasText = true;
+          break;
+        }
+      }
+      
+      if (hasText) {
+        if (shouldHide) {
+           el.dataset.originalOpacity = el.style.opacity;
+           el.style.setProperty('opacity', '0', 'important');
+        } else {
+           // Restore
+           if (el.dataset.originalOpacity) {
+              el.style.opacity = el.dataset.originalOpacity;
+              delete el.dataset.originalOpacity;
+           } else {
+              el.style.removeProperty('opacity');
+           }
+        }
+      }
+    }
+  };
+
+  // STRATEGY 1: DISABLED - Full body capture creates non-editable single image
+  // Instead, we use selective rasterization (Strategy 2) for complex backgrounds only
+  console.log("🔵 Skipping full body capture to preserve editable layers");
+  let fullBodyCapture = null;
+  
+  /* DISABLED - Creates single non-editable image
+  try {
+    // Hide text for background capture
+    toggleTextVisibility(true);
+    
+    // Wait a moment for styles to apply
+    await new Promise(r => setTimeout(r, 50)); 
+    
+    const bodyDataUrl = await rasterizeElement(doc, 'body', captureW, captureH);
+    
+    // Restore text immediately
+    toggleTextVisibility(false);
+    
+    if (bodyDataUrl) {
+      fullBodyCapture = {
+        id: "full-bg-" + nanoid(6),
+        type: "image",
+        name: "Background (Full Design)",
+        x: 0, y: 0,
+        w: pageW, h: pageH,
+        src: bodyDataUrl,
+        opacity: 1, rotation: 0,
+        locked: true, visible: true,
+        zIndex: -1000
+      };
+      console.log("  ✅ Full body captured successfully!");
+    }
+  } catch (err) {
+    console.warn("  ⚠️ Full body capture failed, using hybrid approach", err.message);
+  }
+  */
+
+  // SMART RASTERIZATION STRATEGY
+  // Instead of hardcoding class names, intelligently detect elements that need rasterization
+  // based on their CSS properties (blur, complex gradients, backdrop-filter, etc.)
+  
+  console.log("🔵 Scanning for complex visual elements...");
+  const bgRasterNodes = [];
+  const page = { width: pageW, height: pageH };
+  
+  // Helper: Check if element should be rasterized
+  const shouldRasterize = (el, cs) => {
+    // CRITICAL: Check for icons FIRST - they must NEVER be rasterized
+    // (Both font icons and converted SVGs)
+    const hasIcons = el.querySelector('i[class*="ri-"]') !== null || el.querySelector('svg') !== null;
+    if (hasIcons) {
+      console.log(`  🚫 Skipping rasterization (contains icons): ${el.tagName}.${el.className || '(no class)'}`);
+      return false;
+    }
+    
+    // Skip if element has text content (should be editable)
+    let hasText = false;
+    for (const c of el.childNodes) {
+      if (c.nodeType === 3 && c.textContent.trim().length > 0) {
+        hasText = true;
+        break;
+      }
+    }
+    if (hasText) return false;
+    
+    // Skip if element is interactive (button, link, input)
+    const tag = el.tagName.toLowerCase();
+    if (['a', 'button', 'input', 'select', 'textarea'].includes(tag)) return false;
+    
+    // Rasterize if has blur filter
+    if (cs.filter && cs.filter !== 'none' && cs.filter.includes('blur')) {
+      return true;
+    }
+    
+    // Rasterize if has backdrop-filter (glassmorphism)
+    if (cs.backdropFilter && cs.backdropFilter !== 'none') {
+      return true;
+    }
+    
+    // Rasterize if has mix-blend-mode
+    if (cs.mixBlendMode && cs.mixBlendMode !== 'normal') {
+      return true;
+    }
+    
+    // Rasterize if has complex gradient (radial or multiple color stops)
+    const bgImg = cs.backgroundImage;
+    if (bgImg && bgImg !== 'none') {
+      if (bgImg.includes('radial-gradient')) return true;
+      // Count color stops in linear gradient
+      const matches = bgImg.match(/rgba?\([^)]+\)/g);
+      if (matches && matches.length > 2) return true;
+    }
+    
+    // DON'T rasterize border-only elements - extractNodes will handle them as editable rects
+    const hasBorder = cs.borderWidth && parseFloat(cs.borderWidth) > 0 && 
+                      cs.borderStyle && cs.borderStyle !== 'none';
+    const hasBg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent';
+    
+    if (hasBorder && !hasBg && !bgImg) {
+      return false; // Border-only element - let extractNodes handle it
+    }
+    
+    // Rasterize if element is purely decorative (no children with content)
+    // This catches decorative shapes like filled circles, accent shapes, etc.
+    const hasContentChildren = Array.from(el.children).some(child => {
+      return child.textContent.trim().length > 0 || 
+             child.tagName.toLowerCase() === 'img' ||
+             child.tagName.toLowerCase() === 'svg' ||
+             child.tagName.toLowerCase() === 'a' ||
+             child.tagName.toLowerCase() === 'button';
+    });
+    
+    // If element has no text, no content children, but has a background, it's decorative
+    if (!hasText && !hasContentChildren && hasBg) {
+      return true;
+    }
+    
+    return false;
+  };
+  
+  // Scan all elements
+  const allElements = Array.from(doc.body.querySelectorAll('*'));
+  const elementsToRasterize = [];
+  
+  for (const el of allElements) {
+    if (SKIP_TAGS.has(el.tagName)) continue;
+    const cs = win.getComputedStyle(el);
+    
+    if (shouldRasterize(el, cs)) {
+      // Check if this element is not a child of another element we're already rasterizing
+      const isNested = elementsToRasterize.some(parent => parent.contains(el));
+      if (!isNested) {
+        elementsToRasterize.push(el);
+        console.log(`  � Marked for rasterization: ${el.tagName}.${el.className || '(no class)'}`);
+      }
+    }
+  }
+  
+  // Rasterize identified elements
+  console.log(`🔵 Rasterizing ${elementsToRasterize.length} complex elements...`);
+  for (const el of elementsToRasterize) {
+    try {
+      // CRITICAL: If element has icons, hide them during rasterization
+      const icons = el.querySelectorAll('i[class*="ri-"], svg');
+      const iconStates = [];
+      
+      if (icons.length > 0) {
+        console.log(`  🎭 Temporarily hiding ${icons.length} icons for clean container rasterization`);
+        icons.forEach(icon => {
+          iconStates.push({
+            element: icon,
+            originalDisplay: icon.style.display,
+            originalVisibility: icon.style.visibility
+          });
+          icon.style.display = 'none';
+          icon.style.visibility = 'hidden';
+        });
+        
+        // Wait for styles to apply
+        await new Promise(r => setTimeout(r, 50));
+      }
+      
+      const dataUrl = await rasterizeElement(doc, el.tagName + (el.className ? '.' + el.className.split(' ')[0] : ''), captureW, captureH);
+      
+      // Restore icons immediately
+      if (iconStates.length > 0) {
+        console.log(`  🎭 Restoring ${iconStates.length} icons`);
+        iconStates.forEach(state => {
+          state.element.style.display = state.originalDisplay;
+          state.element.style.visibility = state.originalVisibility;
+        });
+      }
+      
+      if (dataUrl) {
+        bgRasterNodes.push({
+          id: "raster-" + nanoid(6),
+          type: "image",
+          name: `Raster: ${el.tagName}.${el.className || 'element'}`,
+          x: 0, y: 0,
+          w: pageW, h: pageH,
+          src: dataUrl,
+          opacity: 1, rotation: 0,
+          locked: true, visible: true,
+          zIndex: -500
+        });
+        
+        console.log(`  ✅ Rasterized: ${el.tagName}.${el.className || '(no class)'}`);
+        
+        // DON'T remove element if it contains icons - they need to be extracted separately
+        if (icons.length === 0) {
+          el.remove(); // Remove from DOM to prevent duplicate extraction
+        } else {
+          console.log(`  ⚠️ Keeping element in DOM (contains ${icons.length} icons for separate extraction)`);
+        }
+      }
+    } catch (err) {
+      console.warn(`  ⚠️ Failed to rasterize ${el.tagName}:`, err.message);
+    }
+  }
+  console.log("🔵 Rasterization complete. Captured", bgRasterNodes.length, "layers");
+
+  console.log("🟡 Extracting nodes...");
+  let nodes = extractNodes(doc, win, bounds, page, fitMode, fullBodyCapture ? false : includeBg);
+  console.log("✅ Nodes extracted:", nodes.length);
+
+  // Add Full Body Capture if available (best quality)
+  if (fullBodyCapture) {
+    console.log("🎨 Using full body capture as background");
+    nodes.unshift(fullBodyCapture);
+  } 
+  // Otherwise add Raster nodes at bottom (just above Page BG)
+  else if (bgRasterNodes.length > 0) {
+    const bgIndex = nodes.findIndex(n => n.name === "Page BG");
+    if (bgIndex >= 0) {
+      nodes.splice(bgIndex + 1, 0, ...bgRasterNodes);
+    } else {
+      nodes.unshift(...bgRasterNodes);
+    }
+  }
+
+  console.log("🟡 Inlining images:", inlineImages);
+  if (inlineImages) {
+    const imageNodes = nodes.filter((n) => n.type === "image" && !n.name.startsWith("Raster FX"));
+    console.log("  → Found", imageNodes.length, "images to inline");
+    for (const im of imageNodes) {
+      console.log("  → Inlining:", im.src.substring(0, 50));
+      im.src = await imgToDataURL(im.src);
+    }
+  }
+  console.log("✅ Images inlined");
+
+  console.log("🟡 Cleaning up iframe");
+  document.body.removeChild(iframe);
+  console.log("✅ Cleanup done");
+  
+  console.log("🟢 importHtmlToNodes COMPLETE");
+  return { nodes, detected: { width: bounds.width, height: bounds.height } };
+}

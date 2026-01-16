@@ -1,0 +1,430 @@
+/* Photopea-Inspired Dark Theme */
+@import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap');
+
+:root {
+  --bg-dark: #202124;
+  --bg-darker: #171717;
+  --bg-panel: #252525; /* Panel Background */
+  --toolbar-bg: #2d2d2d; /* Header/Toolbar Background */
+  --border: #3c3c3c;
+  --text-primary: #e8eaed;
+  --text-secondary: #9aa0a6;
+  --accent: #1a73e8; /* Blue accent */
+  --hover: rgba(255, 255, 255, 0.08);
+  --active: rgba(255, 255, 255, 0.12);
+  --bg-input: #404040;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+  background: var(--bg-dark);
+  color: var(--text-primary);
+  overflow: hidden;
+  font-size: 13px;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom Scrollbars (Photopea-style) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #555 #333;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #2a2a2a;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #555;
+  border-radius: 3px;
+  border: 2px solid #2a2a2a;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #666;
+}
+
+*::-webkit-scrollbar-corner {
+  background: #2a2a2a;
+}
+
+#root {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+}
+
+/* 1. Top Menu Bar */
+.top-menu-bar {
+  background: var(--toolbar-bg);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.app-logo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.logo-icon {
+  width: 20px; height: 20px;
+  background: linear-gradient(135deg, #1a73e8, #8ab4f8);
+  color: white;
+  border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: bold; font-size: 12px;
+}
+
+.menu-list {
+  display: flex;
+  align-items: center;
+}
+
+.menu-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.menu-btn:hover { background: var(--hover); }
+.menu-btn.active { background: var(--active); }
+
+/* Drodown Menu Styles */
+.menu-item-wrap { position: relative; }
+
+.menu-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  z-index: 100000;
+  min-width: 200px;
+  padding: 4px 0;
+  border-radius: 4px;
+}
+
+.dropdown-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 16px;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.dropdown-item:hover { background: var(--accent); color: white; }
+
+.dropdown-item .item-shortcut { color: var(--text-secondary); font-size: 11px; margin-left: 12px; }
+.dropdown-item:hover .item-shortcut { color: rgba(255,255,255,0.8); }
+
+.menu-divider { height: 1px; background: var(--border); margin: 4px 0; }
+
+.top-right-actions {
+  margin-left: auto;
+  display: flex; gap: 8px;
+}
+
+.top-action-btn {
+  background: #444;
+  border: none;
+  color: var(--text-primary);
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.top-action-btn.highlight { background: var(--accent); color: white; }
+
+/* 2. Horizontal Toolbar */
+.toolbar-horizontal {
+  background: var(--bg-panel); /* Slightly different mainly */
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  gap: 8px;
+}
+
+.tool-group {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.toolbar-btn {
+  width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 2px;
+  cursor: pointer;
+  font-size: 16px;
+}
+.toolbar-btn:hover { background: var(--hover); color: var(--text-primary); }
+.toolbar-btn.active {
+  background: var(--active);
+  color: var(--text-primary);
+  border-color: #555;
+  box-shadow: inset 0 0 4px rgba(0,0,0,0.2);
+}
+
+.sep {
+  width: 1px;
+  height: 24px;
+  background: var(--border);
+  margin: 0 4px;
+}
+
+.color-group {
+    display: flex;
+    align-items: center;
+}
+.color-pair {
+    position: relative;
+    width: 36px; height: 36px;
+    margin-right: 8px;
+}
+.color-box {
+    width: 20px; height: 20px;
+    border: 1px solid #fff;
+    position: absolute;
+    cursor: pointer;
+}
+.color-box.bg { right: 2px; bottom: 2px; background: #fff; z-index: 1; }
+.color-box.fg { left: 2px; top: 2px; background: #000; z-index: 2; }
+.swap-btn {
+    position: absolute; top: -4px; right: -4px;
+    font-size: 10px; border: none; background: transparent; color: #aaa; cursor: pointer;
+}
+
+.options-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.option-item {
+    display: flex; align-items: center; gap: 6px;
+    color: var(--text-secondary);
+}
+.option-item input.slider { width: 80px; }
+.opts-select { 
+    background: var(--bg-input); border: 1px solid var(--border); 
+    color: var(--text-primary); padding: 2px; font-size: 11px;
+}
+
+/* 3. Main Content Layout */
+.main-content-layout {
+  overflow: hidden;
+  position: relative;
+  background: var(--bg-darker);
+  height: 100%;
+  min-height: 0; /* CRITICAL: Allows flex child to shrink */
+}
+
+/* Reusing Resizable Layout Styles */
+.resizable-layout { display: flex; height: 100%; width: 100%; overflow: hidden; }
+.r-panel { background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden;}
+.r-center { flex: 1; display: flex; flex-direction: column; background: var(--bg-dark); }
+.resizer { width: 4px; cursor: col-resize; background: var(--bg-dark); flex-shrink: 0; }
+.resizer:hover { background: var(--accent); }
+
+/* Panels */
+.panelTitle {
+  padding: 8px 12px; font-size: 11px; font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel); color: var(--text-secondary);
+  flex-shrink: 0; text-transform: uppercase;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.badge {
+  background: #333; padding: 2px 6px; border-radius: 4px; font-size: 10px; color: #8ab4f8;
+}
+
+.canvasWrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background-image: 
+    linear-gradient(45deg, #444 25%, transparent 25%), 
+    linear-gradient(-45deg, #444 25%, transparent 25%), 
+    linear-gradient(45deg, transparent 75%, #444 75%), 
+    linear-gradient(-45deg, transparent 75%, #444 75%);
+  background-size: 20px 20px;
+  background-color: #333;
+  min-height: 0; /* CRITICAL: Canvas proper sizing */
+  pointer-events: all; /* Ensure canvas receives events */
+}
+
+/* 4. Status Bar */
+.status-bar {
+    background: var(--toolbar-bg);
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0 12px;
+    font-size: 11px; color: var(--text-secondary);
+}
+.status-group { display: flex; gap: 16px; }
+.status-pill { background: #444; padding: 1px 6px; border-radius: 4px; color: #ccc; }
+
+/* Inspector / Layers */
+.inspector { 
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+}
+.inspector-section {
+  border: 1px solid var(--border);
+  border-radius: 8px; /* Slightly tighter */
+  margin-bottom: 10px;
+  overflow: hidden;
+  background: rgba(255,255,255,0.02);
+}
+.inspector-header {
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  background: rgba(255,255,255,0.02);
+}
+.inspector-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field-group-vertical {
+  margin-bottom: 0;
+  flex: 1;
+  min-width: 0;
+}
+.field-label-mini { font-size: 9px; color: var(--text-secondary); margin-bottom: 2px; text-transform: uppercase; }
+
+.inspector-input-wrap {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  display: flex; align-items: center; gap: 6px;
+}
+.inspector-input-wrap:focus-within { border-color: var(--accent); }
+
+.inspector-input {
+  background: transparent; border: none; color: white; width: 100%; outline: none; font-size: 12px;
+}
+.inspector-input.has-icon { padding-left: 0; }
+.icon-prefix { font-size: 14px; color: var(--text-secondary); }
+
+/* Checkboxes */
+.checkbox-label {
+    display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; color: var(--text-primary);
+}
+
+.layer-panel { padding: 8px; overflow-y: auto; }
+.layer-item { padding: 4px 8px; display: flex; align-items: center; cursor: pointer; border-radius: 2px; margin-bottom: 1px;}
+.layer-item:hover { background: rgba(255,255,255,0.05); }
+.layer-item.selected { background: #3d3d3d; border-left: 2px solid var(--accent); }
+
+/* Field Groups & Layout */
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.field-label {
+  font-size: 10px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.field-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sub-panel {
+  background: rgba(0,0,0,0.2);
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.05);
+}
+
+/* Color Picker */
+.color-preview {
+  position: relative;
+  cursor: pointer;
+}
+
+.color-input-hidden {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+/* Better input number controls */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  opacity: 1;
+  height: 24px;
+}
+
+/* Text Properties Panel */
+.text-properties-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Panel Component */
+.panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
