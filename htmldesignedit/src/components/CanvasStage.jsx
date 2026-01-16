@@ -571,6 +571,19 @@ export default function CanvasStage({ stageRef }) {
         paste(); // paste() already calls pushHistory() internally
       }
 
+      // Undo (Ctrl+Z / Cmd+Z)
+      if (isCtrlOrCmd && e.key.toLowerCase() === 'z' && !e.shiftKey && !isTyping) {
+        e.preventDefault();
+        undo();
+      }
+
+      // Redo (Ctrl+Shift+Z / Cmd+Shift+Z or Ctrl+Y / Cmd+Y)
+      if ((isCtrlOrCmd && e.key.toLowerCase() === 'z' && e.shiftKey && !isTyping) ||
+          (isCtrlOrCmd && e.key.toLowerCase() === 'y' && !isTyping)) {
+        e.preventDefault();
+        redo();
+      }
+
       // Delete selected layer (Delete or Backspace)
       if ((e.key === "Delete" || e.key === "Backspace") && selectedIds.length > 0) {        
         if (!isTyping) {

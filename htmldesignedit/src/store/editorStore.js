@@ -401,6 +401,190 @@ export const useEditorStore = create((set, get) => ({
     get().pushHistory();
   },
 
+  // ---- Alignment Tools ----
+  
+  // Helper to compute accurate bounds for all shape types
+  getNodeBounds: (n) => {
+    const x = n.x || 0;
+    const y = n.y || 0;
+    
+    // Handle different shape types
+    switch (n.type) {
+      case 'circle': {
+        const r = n.radius || n.r || 0;
+        return { x: x - r, y: y - r, w: r * 2, h: r * 2, right: x + r, bottom: y + r };
+      }
+      case 'star':
+      case 'polygon': {
+        const r = n.outerRadius || n.radius || 50;
+        return { x: x - r, y: y - r, w: r * 2, h: r * 2, right: x + r, bottom: y + r };
+      }
+      case 'line':
+      case 'arrow': {
+        const pts = n.points || [];
+        if (pts.length >= 4) {
+          const xs = [];
+          const ys = [];
+          // Points are RELATIVE to the line's x/y position
+          for (let i = 0; i < pts.length; i += 2) {
+            xs.push(pts[i] + x); // Add node x offset
+            ys.push(pts[i + 1] + y); // Add node y offset
+          }
+          const minPx = Math.min(...xs);
+          const maxPx = Math.max(...xs);
+          const minPy = Math.min(...ys);
+          const maxPy = Math.max(...ys);
+          return { x: minPx, y: minPy, w: maxPx - minPx, h: maxPy - minPy, right: maxPx, bottom: maxPy };
+        }
+        return { x, y, w: 0, h: 0, right: x, bottom: y };
+      }
+      case 'path': {
+        const pts = n.points || [];
+        if (pts.length > 0) {
+          const xs = pts.map(p => (p.x || 0) + x);
+          const ys = pts.map(p => (p.y || 0) + y);
+          const minPx = Math.min(...xs);
+          const maxPx = Math.max(...xs);
+          const minPy = Math.min(...ys);
+          const maxPy = Math.max(...ys);
+          return { x: minPx, y: minPy, w: maxPx - minPx, h: maxPy - minPy, right: maxPx, bottom: maxPy };
+        }
+        return { x, y, w: n.w || 0, h: n.h || 0, right: x + (n.w || 0), bottom: y + (n.h || 0) };
+      }
+      default: {
+        const w = n.w || n.width || 0;
+        const h = n.h || n.height || 0;
+        return { x, y, w, h, right: x + w, bottom: y + h };
+      }
+    }
+  },
+
+  alignNodes: (alignment, alignToPage = false) => {
+    const { nodes, selectedIds, page, getNodeBounds } = get();
+    if (selectedIds.length < 1) return;
+
+    const selectedNodes = nodes.filter(n => selectedIds.includes(n.id));
+    if (selectedNodes.length === 0) return;
+
+    const bounds = selectedNodes.map(n => ({ ...getNodeBounds(n), id: n.id }));
+    const minX = Math.min(...bounds.map(b => b.x));
+    const maxX = Math.max(...bounds.map(b => b.right));
+    const minY = Math.min(...bounds.map(b => b.y));
+    const maxY = Math.max(...bounds.map(b => b.bottom));
+
+    // Use page bounds if explicitly requested, otherwise use selection bounds
+    const refBounds = alignToPage 
+      ? { x: 0, y: 0, w: page.width, h: page.height, right: page.width, bottom: page.height }
+      : { x: minX, y: minY, w: maxX - minX, h: maxY - minY, right: maxX, bottom: maxY };
+
+    const centerX = refBounds.x + refBounds.w / 2;
+    const centerY = refBounds.y + refBounds.h / 2;
+
+    // Pre-compute bounds for each selected node with id mapping
+    const boundsById = {};
+    bounds.forEach(b => { boundsById[b.id] = b; });
+
+    set((s) => ({
+      nodes: s.nodes.map(n => {
+        if (!selectedIds.includes(n.id)) return n;
+        const b = boundsById[n.id];
+        if (!b) return n;
+        
+        // Calculate offset between node's x,y and its bounding box
+        const offsetX = (n.x || 0) - b.x;
+        const offsetY = (n.y || 0) - b.y;
+        
+        let targetX = b.x;
+        let targetY = b.y;
+
+        switch (alignment) {
+          case 'left':
+            targetX = refBounds.x;
+            break;
+          case 'center-h':
+            targetX = centerX - b.w / 2;
+            break;
+          case 'right':
+            targetX = refBounds.right - b.w;
+            break;
+          case 'top':
+            targetY = refBounds.y;
+            break;
+          case 'center-v':
+            targetY = centerY - b.h / 2;
+            break;
+          case 'bottom':
+            targetY = refBounds.bottom - b.h;
+            break;
+        }
+        
+        // Apply offset back to get actual node x,y position
+        return { ...n, x: targetX + offsetX, y: targetY + offsetY };
+      })
+    }));
+    get().pushHistory();
+  },
+
+  distributeNodes: (direction) => {
+    const { nodes, selectedIds, getNodeBounds } = get();
+    if (selectedIds.length < 3) return; // Need 3+ to distribute
+
+    const selectedNodes = nodes.filter(n => selectedIds.includes(n.id));
+    if (selectedNodes.length < 3) return;
+
+    const boundsMap = {};
+    selectedNodes.forEach(n => {
+      const b = getNodeBounds(n);
+      boundsMap[n.id] = { 
+        ...b, 
+        id: n.id, 
+        centerX: b.x + b.w / 2, 
+        centerY: b.y + b.h / 2,
+        offsetX: (n.x || 0) - b.x,
+        offsetY: (n.y || 0) - b.y
+      };
+    });
+
+    if (direction === 'horizontal') {
+      // Sort by centerX
+      const sorted = [...selectedNodes].sort((a, b) => boundsMap[a.id].centerX - boundsMap[b.id].centerX);
+      const first = boundsMap[sorted[0].id];
+      const last = boundsMap[sorted[sorted.length - 1].id];
+      const totalSpan = last.centerX - first.centerX;
+      const gap = totalSpan / (sorted.length - 1);
+
+      set((s) => ({
+        nodes: s.nodes.map(n => {
+          const idx = sorted.findIndex(sn => sn.id === n.id);
+          if (idx === -1) return n;
+          const b = boundsMap[n.id];
+          const newCenterX = first.centerX + gap * idx;
+          const newBoundsX = newCenterX - b.w / 2;
+          return { ...n, x: newBoundsX + b.offsetX };
+        })
+      }));
+    } else {
+      // Sort by centerY
+      const sorted = [...selectedNodes].sort((a, b) => boundsMap[a.id].centerY - boundsMap[b.id].centerY);
+      const first = boundsMap[sorted[0].id];
+      const last = boundsMap[sorted[sorted.length - 1].id];
+      const totalSpan = last.centerY - first.centerY;
+      const gap = totalSpan / (sorted.length - 1);
+
+      set((s) => ({
+        nodes: s.nodes.map(n => {
+          const idx = sorted.findIndex(sn => sn.id === n.id);
+          if (idx === -1) return n;
+          const b = boundsMap[n.id];
+          const newCenterY = first.centerY + gap * idx;
+          const newBoundsY = newCenterY - b.h / 2;
+          return { ...n, y: newBoundsY + b.offsetY };
+        })
+      }));
+    }
+    get().pushHistory();
+  },
+
   // util
   uid,
 }));

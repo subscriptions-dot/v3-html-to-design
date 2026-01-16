@@ -2,6 +2,32 @@ import React from "react";
 import { useEditorStore } from "../store/editorStore";
 import TextPropertiesPanel from "./TextPropertiesPanel";
 
+// Alignment Button Component
+const AlignButton = ({ icon, title, onClick, disabled }) => (
+  <button
+    className="align-btn"
+    title={title}
+    onClick={onClick}
+    disabled={disabled}
+    style={{
+      width: 28,
+      height: 28,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: 'var(--bg-tertiary)',
+      border: '1px solid var(--border)',
+      borderRadius: 4,
+      cursor: disabled ? 'not-allowed' : 'pointer',
+      opacity: disabled ? 0.4 : 1,
+      color: 'var(--text)',
+      transition: 'all 0.15s'
+    }}
+  >
+    <i className={`ri-${icon}`} style={{ fontSize: 14 }} />
+  </button>
+);
+
 // --- Reusable UI Components ---
 const Section = ({ title, children, defaultOpen = true }) => {
   const [open, setOpen] = React.useState(defaultOpen);
@@ -68,9 +94,49 @@ const Row = ({ children, style }) => (
 );
 
 export default function Inspector() {
-  const { nodes, selectedIds, updateNode } = useEditorStore();
+  const { nodes, selectedIds, updateNode, alignNodes, distributeNodes } = useEditorStore();
   const n = selectedIds.length === 1 ? nodes.find((x) => x.id === selectedIds[0]) : null;
+  const hasSelection = selectedIds.length >= 1;
+  const hasMultiSelection = selectedIds.length >= 2;
+  const canDistribute = selectedIds.length >= 3;
 
+  // Multi-selection panel (alignment only)
+  if (!n && hasMultiSelection) {
+    return (
+      <div className="inspector" style={{ height: "100%" }}>
+        <div className="panelTitle">
+          Align
+          <span className="badge">{selectedIds.length} selected</span>
+        </div>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
+          <Section title="Align Objects">
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
+              <AlignButton icon="align-left" title="Align Left" onClick={() => alignNodes('left')} />
+              <AlignButton icon="align-center" title="Align Center Horizontal" onClick={() => alignNodes('center-h')} />
+              <AlignButton icon="align-right" title="Align Right" onClick={() => alignNodes('right')} />
+              <AlignButton icon="align-top" title="Align Top" onClick={() => alignNodes('top')} />
+              <AlignButton icon="align-vertically" title="Align Center Vertical" onClick={() => alignNodes('center-v')} />
+              <AlignButton icon="align-bottom" title="Align Bottom" onClick={() => alignNodes('bottom')} />
+            </div>
+          </Section>
+          
+          <Section title="Distribute Objects">
+            <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
+              <AlignButton icon="space-horizontal" title="Distribute Horizontally" onClick={() => distributeNodes('horizontal')} disabled={!canDistribute} />
+              <AlignButton icon="space-vertical" title="Distribute Vertically" onClick={() => distributeNodes('vertical')} disabled={!canDistribute} />
+            </div>
+            {!canDistribute && (
+              <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4 }}>
+                Select 3+ objects to distribute
+              </div>
+            )}
+          </Section>
+        </div>
+      </div>
+    );
+  }
+
+  // No selection panel
   if (!n) {
     return (
       <div className="panel" style={{ padding: 20, alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)' }}>
@@ -94,6 +160,18 @@ export default function Inspector() {
       
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
         
+        {/* GROUP 0: ALIGN TO PAGE (Single Selection) */}
+        <Section title="Align to Page">
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            <AlignButton icon="align-left" title="Align Left" onClick={() => alignNodes('left', true)} />
+            <AlignButton icon="align-center" title="Center Horizontal" onClick={() => alignNodes('center-h', true)} />
+            <AlignButton icon="align-right" title="Align Right" onClick={() => alignNodes('right', true)} />
+            <AlignButton icon="align-top" title="Align Top" onClick={() => alignNodes('top', true)} />
+            <AlignButton icon="align-vertically" title="Center Vertical" onClick={() => alignNodes('center-v', true)} />
+            <AlignButton icon="align-bottom" title="Align Bottom" onClick={() => alignNodes('bottom', true)} />
+          </div>
+        </Section>
+
         {/* GROUP 1: TRANSFORM (Geometry) */}
         <Section title="Transform">
           <Row>
