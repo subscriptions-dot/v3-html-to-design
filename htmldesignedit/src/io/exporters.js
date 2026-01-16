@@ -458,6 +458,29 @@ function nodeToSVG(node, nodes, usedFonts = new Set(), gradientDefs = {}) {
             ${transform}/>`;
   }
   
+  if (node.type === 'icon' && node.svgContent) {
+    // Export icon as inline SVG group with its path data
+    // This keeps icons as editable vector paths in Illustrator
+    const { fill } = parseColorToSVG(node.fill || '#ffffff');
+    
+    // Icon SVG paths are typically relative to a 24x24 viewBox
+    // Scale factor to match the node's actual size
+    const scaleX = (node.w || 24) / 24;
+    const scaleY = (node.h || 24) / 24;
+    
+    // Recolor paths to match node fill
+    const recoloredContent = node.svgContent.replace(/fill="[^"]*"/g, `fill="${fill}"`);
+    
+    // Use existing buildTransform for position/rotation/skew/offset
+    // Then wrap content in inner group for scale normalization
+    // This preserves any rotation/skew/offset applied in the editor
+    return `<g id="${layerId}" data-name="${layerName}" ${transform} opacity="${opacity}">
+      <g transform="scale(${scaleX}, ${scaleY})">
+        ${recoloredContent}
+      </g>
+    </g>`;
+  }
+  
   if (node.type === 'path' && node.pathData) {
     const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill || 'none');
     const { fill: stroke } = parseColorToSVG(node.stroke || '#000000');
