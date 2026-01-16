@@ -1168,7 +1168,7 @@ export default function CanvasStage({ stageRef }) {
     
     // Finish Marquee Selection
     if (marquee) {
-        // Find visible nodes intersecting with marquee
+        // Find visible nodes intersecting with marquee using proper bounding box overlap
         const selectionBox = {
             x1: marquee.x,
             y1: marquee.y,
@@ -1178,21 +1178,91 @@ export default function CanvasStage({ stageRef }) {
         
         const capturedIds = nodes.filter(n => {
             if (!n.visible) return false;
-            // Simplified logic: Check center point or bounding box
-            // For now: Check if Node X/Y is inside (simplification)
-            // Better: Bounding box overlap
-            // Since we don't have perfect bbox for all shapes easily here without getting ClientRect,
-            // we'll approximate using x,y.
-            // (Standard Konva hit detection is complex).
-            // Let's assume standard origin(center or top-left).
-            return n.x >= selectionBox.x1 && n.x <= selectionBox.x2 && n.y >= selectionBox.y1 && n.y <= selectionBox.y2;
+            
+            // Calculate node bounding box based on type
+            let nodeBox;
+            if (n.type === 'circle' || n.type === 'ellipse') {
+                const r = n.radius || n.radiusX || 0;
+                const ry = n.radiusY || r;
+                nodeBox = {
+                    x1: n.x - r,
+                    y1: n.y - ry,
+                    x2: n.x + r,
+                    y2: n.y + ry
+                };
+            } else if (n.type === 'star') {
+                // Stars are centered at (x, y) with outerRadius
+                const outerR = n.outerRadius || n.radius || 0;
+                nodeBox = {
+                    x1: n.x - outerR,
+                    y1: n.y - outerR,
+                    x2: n.x + outerR,
+                    y2: n.y + outerR
+                };
+            } else if (n.type === 'polygon' && n.sides) {
+                // Regular polygons are centered at (x, y) with radius
+                const r = n.radius || 0;
+                nodeBox = {
+                    x1: n.x - r,
+                    y1: n.y - r,
+                    x2: n.x + r,
+                    y2: n.y + r
+                };
+            } else if (n.type === 'line' || n.type === 'arrow') {
+                // Lines/arrows use points directly in stage coordinates (no x/y offset)
+                const points = n.points || [0, 0, 0, 0];
+                const xs = [];
+                const ys = [];
+                for (let i = 0; i < points.length; i += 2) {
+                    xs.push(points[i]);
+                    if (i + 1 < points.length) {
+                        ys.push(points[i + 1]);
+                    }
+                }
+                if (xs.length === 0) xs.push(0);
+                if (ys.length === 0) ys.push(0);
+                nodeBox = {
+                    x1: Math.min(...xs),
+                    y1: Math.min(...ys),
+                    x2: Math.max(...xs),
+                    y2: Math.max(...ys)
+                };
+            } else if (n.type === 'path' && n.data) {
+                // For paths, use stored bounds or approximate from x,y,w,h
+                const w = n.w || n.width || 100;
+                const h = n.h || n.height || 100;
+                nodeBox = {
+                    x1: n.x,
+                    y1: n.y,
+                    x2: n.x + w,
+                    y2: n.y + h
+                };
+            } else {
+                // rect, text, image - use x,y,w,h or x,y,width,height
+                const w = n.w || n.width || 0;
+                const h = n.h || n.height || 0;
+                nodeBox = {
+                    x1: n.x,
+                    y1: n.y,
+                    x2: n.x + w,
+                    y2: n.y + h
+                };
+            }
+            
+            // Check for bounding box intersection (AABB overlap test)
+            const intersects = !(
+                selectionBox.x2 < nodeBox.x1 || // selection is left of node
+                selectionBox.x1 > nodeBox.x2 || // selection is right of node
+                selectionBox.y2 < nodeBox.y1 || // selection is above node
+                selectionBox.y1 > nodeBox.y2    // selection is below node
+            );
+            
+            return intersects;
         }).map(n => n.id);
         
         if (capturedIds.length > 0) {
             // Select all captured (Multi-select)
-            const { toggleSelection } = useEditorStore.getState();
-            // Just set selectedIds directly
-             useEditorStore.setState({ selectedIds: capturedIds });
+            useEditorStore.setState({ selectedIds: capturedIds });
         }
         
         setMarquee(null);
