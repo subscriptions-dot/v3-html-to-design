@@ -1,6 +1,134 @@
 import { jsPDF } from "jspdf";
 
 /**
+ * Parse color for gradient stops - keeps RGB value even for transparent colors
+ * Returns { color: "#rrggbb", opacity: 0-1 }
+ */
+function parseColorForGradient(color) {
+  if (!color || color === 'transparent') {
+    // Transparent: use black with 0 opacity
+    return { color: '#000000', opacity: 0 };
+  }
+  
+  if (color === 'none') {
+    return { color: '#000000', opacity: 0 };
+  }
+  
+  // Handle rgba(r, g, b, a) format
+  const rgbaMatch = color.match(/rgba?\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/i);
+  if (rgbaMatch) {
+    const r = parseInt(rgbaMatch[1], 10);
+    const g = parseInt(rgbaMatch[2], 10);
+    const b = parseInt(rgbaMatch[3], 10);
+    const a = rgbaMatch[4] !== undefined ? parseFloat(rgbaMatch[4]) : 1;
+    
+    const hex = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+    return { color: hex, opacity: a };
+  }
+  
+  // Handle hsla format
+  const hslaMatch = color.match(/hsla?\s*\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%\s*(?:,\s*([\d.]+))?\s*\)/i);
+  if (hslaMatch) {
+    const h = parseFloat(hslaMatch[1]) / 360;
+    const s = parseFloat(hslaMatch[2]) / 100;
+    const l = parseFloat(hslaMatch[3]) / 100;
+    const a = hslaMatch[4] !== undefined ? parseFloat(hslaMatch[4]) : 1;
+    
+    // HSL to RGB conversion
+    let r, g, b;
+    if (s === 0) {
+      r = g = b = l;
+    } else {
+      const hue2rgb = (p, q, t) => {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1/6) return p + (q - p) * 6 * t;
+        if (t < 1/2) return q;
+        if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+        return p;
+      };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      r = hue2rgb(p, q, h + 1/3);
+      g = hue2rgb(p, q, h);
+      b = hue2rgb(p, q, h - 1/3);
+    }
+    
+    const hex = `#${Math.round(r * 255).toString(16).padStart(2, '0')}${Math.round(g * 255).toString(16).padStart(2, '0')}${Math.round(b * 255).toString(16).padStart(2, '0')}`;
+    return { color: hex, opacity: a };
+  }
+  
+  // Already hex or named color - return as-is with full opacity
+  return { color: color, opacity: 1 };
+}
+
+/**
+ * Check if a node has a gradient fill
+ */
+function hasGradientFill(node) {
+  return (node.fillLinearGradientColorStops && node.fillLinearGradientColorStops.length > 0) ||
+         (node.fillRadialGradientColorStops && node.fillRadialGradientColorStops.length > 0);
+}
+
+/**
+ * Generate SVG gradient definition for a node
+ * Returns { id: string, definition: string } or null
+ */
+function generateGradientDef(node, gradientId) {
+  // Linear gradient
+  if (node.fillLinearGradientColorStops && node.fillLinearGradientColorStops.length > 0) {
+    const startPoint = node.fillLinearGradientStartPoint || { x: 0, y: 0 };
+    const endPoint = node.fillLinearGradientEndPoint || { x: node.w || 100, y: 0 };
+    const colorStops = node.fillLinearGradientColorStops;
+    
+    // Convert Konva color stops format [pos, color, pos, color, ...] to SVG stops
+    const stops = [];
+    for (let i = 0; i < colorStops.length; i += 2) {
+      const position = colorStops[i];
+      const color = colorStops[i + 1];
+      const parsed = parseColorForGradient(color);
+      stops.push(`<stop offset="${Math.round(position * 100)}%" stop-color="${parsed.color}" stop-opacity="${parsed.opacity}"/>`);
+    }
+    
+    // Use gradientUnits="userSpaceOnUse" for absolute coordinates
+    return {
+      id: gradientId,
+      definition: `<linearGradient id="${gradientId}" gradientUnits="userSpaceOnUse" x1="${startPoint.x}" y1="${startPoint.y}" x2="${endPoint.x}" y2="${endPoint.y}">
+      ${stops.join('\n      ')}
+    </linearGradient>`
+    };
+  }
+  
+  // Radial gradient
+  if (node.fillRadialGradientColorStops && node.fillRadialGradientColorStops.length > 0) {
+    const startPoint = node.fillRadialGradientStartPoint || { x: (node.w || 100) / 2, y: (node.h || 100) / 2 };
+    const endPoint = node.fillRadialGradientEndPoint || { x: (node.w || 100) / 2, y: (node.h || 100) / 2 };
+    const startRadius = node.fillRadialGradientStartRadius || 0;
+    const endRadius = node.fillRadialGradientEndRadius || Math.max(node.w || 100, node.h || 100) / 2;
+    const colorStops = node.fillRadialGradientColorStops;
+    
+    // Convert Konva color stops format to SVG stops
+    const stops = [];
+    for (let i = 0; i < colorStops.length; i += 2) {
+      const position = colorStops[i];
+      const color = colorStops[i + 1];
+      const parsed = parseColorForGradient(color);
+      stops.push(`<stop offset="${Math.round(position * 100)}%" stop-color="${parsed.color}" stop-opacity="${parsed.opacity}"/>`);
+    }
+    
+    // SVG radial gradient: cx/cy is center, r is outer radius, fx/fy is focal point
+    return {
+      id: gradientId,
+      definition: `<radialGradient id="${gradientId}" gradientUnits="userSpaceOnUse" cx="${endPoint.x}" cy="${endPoint.y}" r="${endRadius}" fx="${startPoint.x}" fy="${startPoint.y}">
+      ${stops.join('\n      ')}
+    </radialGradient>`
+    };
+  }
+  
+  return null;
+}
+
+/**
  * Parse any CSS color (hex, rgb, rgba, named, transparent) to SVG-compatible format
  * Returns { fill: "#rrggbb" or "none", opacity: 0-1 }
  */
@@ -165,8 +293,12 @@ function buildTransform(node) {
 
 /**
  * Convert a single node to SVG element - Illustrator compatible
+ * @param {Object} node - The node to convert
+ * @param {Array} nodes - All nodes (for group children lookup)
+ * @param {Set} usedFonts - Track used fonts
+ * @param {Object} gradientDefs - Object to collect gradient definitions { id: definition }
  */
-function nodeToSVG(node, nodes, usedFonts = new Set()) {
+function nodeToSVG(node, nodes, usedFonts = new Set(), gradientDefs = {}) {
   if (!node.visible && node.visible !== undefined) return '';
   
   const opacity = node.opacity ?? 1;
@@ -180,8 +312,24 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
   // Build transform using shared helper
   const transform = buildTransform(node);
   
+  // Check for gradient fill and generate definition if needed
+  let fillValue = 'none';
+  let fillOpacity = 1;
+  
+  if (hasGradientFill(node)) {
+    const gradientId = `gradient-${node.id || Math.random().toString(36).slice(2)}`;
+    const gradientDef = generateGradientDef(node, gradientId);
+    if (gradientDef) {
+      gradientDefs[gradientDef.id] = gradientDef.definition;
+      fillValue = `url(#${gradientId})`;
+    }
+  } else {
+    const parsed = parseColorToSVG(node.fill);
+    fillValue = parsed.fill;
+    fillOpacity = parsed.opacity;
+  }
+  
   if (node.type === 'rect') {
-    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill);
     const { fill: stroke } = parseColorToSVG(node.stroke);
     const strokeWidth = node.strokeWidth || 0;
     const radius = node.radius || 0;
@@ -189,18 +337,17 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
     
     // For rects, use 0,0 position since transform handles translation
     return `<rect id="${layerId}" data-name="${layerName}" x="0" y="0" width="${node.w}" height="${node.h}" 
-            fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" 
+            fill="${fillValue}" stroke="${stroke}" stroke-width="${strokeWidth}" 
             rx="${radius}" ry="${radius}" opacity="${finalOpacity}" 
             ${transform}/>`;
   }
   
   if (node.type === 'circle') {
-    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill);
     const finalOpacity = opacity * fillOpacity;
     
     // Circle positioned at origin, transform handles translation
     return `<circle id="${layerId}" data-name="${layerName}" cx="0" cy="0" r="${node.radius}" 
-            fill="${fill}" opacity="${finalOpacity}"
+            fill="${fillValue}" opacity="${finalOpacity}"
             ${transform}/>`;
   }
   
@@ -247,7 +394,6 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
   }
   
   if (node.type === 'polygon') {
-    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill);
     const { fill: stroke } = parseColorToSVG(node.stroke);
     const strokeWidth = node.strokeWidth || 0;
     const sides = node.sides || 6;
@@ -262,12 +408,11 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
     }
     
     return `<polygon id="${layerId}" data-name="${layerName}" points="${points.join(' ')}" 
-            fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${finalOpacity}"
+            fill="${fillValue}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${finalOpacity}"
             ${transform}/>`;
   }
   
   if (node.type === 'star') {
-    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill);
     const { fill: stroke } = parseColorToSVG(node.stroke);
     const strokeWidth = node.strokeWidth || 0;
     const numPoints = node.numPoints || 5;
@@ -284,7 +429,7 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
     }
     
     return `<polygon id="${layerId}" data-name="${layerName}" points="${points.join(' ')}" 
-            fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${finalOpacity}"
+            fill="${fillValue}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${finalOpacity}"
             ${transform}/>`;
   }
   
@@ -328,7 +473,7 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
     const children = nodes.filter(n => n.parentId === node.id);
     // For groups, transform handles parent position, children use relative coords
     const childrenSVG = children.map(child => {
-      return nodeToSVG(child, nodes, usedFonts);
+      return nodeToSVG(child, nodes, usedFonts, gradientDefs);
     }).join('\n    ');
     
     return `<g id="${layerId}" data-name="${layerName}" ${transform} opacity="${opacity}">
@@ -351,14 +496,18 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
  * Build complete SVG from nodes
  */
 export function buildSVGFromNodes(nodes, page) {
-  // Track used fonts
+  // Track used fonts and gradient definitions
   const usedFonts = new Set();
+  const gradientDefs = {};
   
   // Filter top-level nodes (no parent)
   const topLevelNodes = nodes.filter(n => !n.parentId && n.visible);
   
   // Convert each node to SVG
-  const elements = topLevelNodes.map(node => nodeToSVG(node, nodes, usedFonts)).join('\n');
+  const elements = topLevelNodes.map(node => nodeToSVG(node, nodes, usedFonts, gradientDefs)).join('\n');
+  
+  // Build gradient definitions
+  const gradientDefsStr = Object.values(gradientDefs).join('\n    ');
   
   // Build complete SVG document
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
@@ -367,6 +516,9 @@ export function buildSVGFromNodes(nodes, page) {
      width="${page.width}" 
      height="${page.height}" 
      viewBox="0 0 ${page.width} ${page.height}">
+  <defs>
+    ${gradientDefsStr}
+  </defs>
   <rect width="100%" height="100%" fill="${page.background || '#ffffff'}"/>
   ${elements}
 </svg>`;
@@ -382,12 +534,16 @@ export function buildSVGFromNodes(nodes, page) {
 export async function exportStageAsSVG(nodes, page, stage) {
   if (!nodes || !page) throw new Error("Nodes and page data required");
   
-  // Track used fonts for Illustrator
+  // Track used fonts and gradient definitions for Illustrator
   const usedFonts = new Set();
+  const gradientDefs = {};
   
   // Build editable vector layers
   const topLevelNodes = nodes.filter(n => !n.parentId && n.visible !== false);
-  const vectorLayers = topLevelNodes.map(node => nodeToSVG(node, nodes, usedFonts)).join('\n    ');
+  const vectorLayers = topLevelNodes.map(node => nodeToSVG(node, nodes, usedFonts, gradientDefs)).join('\n    ');
+  
+  // Build gradient definitions
+  const gradientDefsStr = Object.values(gradientDefs).join('\n    ');
   
   // Build clean SVG structure optimized for Illustrator
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
@@ -403,6 +559,7 @@ export async function exportStageAsSVG(nodes, page, stage) {
     <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
       <polygon points="0 0, 10 3.5, 0 7" fill="currentColor"/>
     </marker>
+    ${gradientDefsStr}
   </defs>
   
   <!-- Background Layer -->
