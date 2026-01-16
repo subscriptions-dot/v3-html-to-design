@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leadership Banner</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/remixicon/4.6.0/remixicon.min.css" rel="stylesheet">
+    <style>
+        @font-face {
+            font-family: 'NotoSerifCJKsc-Bold';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/NotoSerifCJKsc-Bold.otf');
+        }
+        @font-face {
+            font-family: 'NotoSerifCJKsc-Regular';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/NotoSerifCJKsc-Regular.otf');
+        }
+        @font-face {
+            font-family: 'AlibabaSans-Medium';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/AlibabaSans-Medium.otf');
+        }
+        @font-face {
+            font-family: 'AlibabaSans-Regular';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/AlibabaSans-Regular.otf');
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 1584px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #f0f0f0;
+        }
+
+        .container {
+            width: 1584px;
+            height: 396px;
+            background: linear-gradient(135deg, #FDFBF7 0%, #F8F1E5 60%, #F2E6D6 100%);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 100px;
+        }
+
+        /* Abstract Background Shapes */
+        .bg-shape-1 {
+            position: absolute;
+            top: -100px;
+            right: -50px;
+            width: 600px;
+            height: 600px;
+            background: radial-gradient(circle, rgba(216, 122, 70, 0.08) 0%, rgba(255, 255, 255, 0) 70%);
+            border-radius: 50%;
+            z-index: 1;
+        }
+
+        .bg-shape-2 {
+            position: absolute;
+            bottom: -150px;
+            right: 200px;
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, rgba(197, 160, 101, 0.1) 0%, rgba(255, 255, 255, 0) 70%);
+            border-radius: 50%;
+            z-index: 1;
+        }
+
+        .grid-lines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(200, 180, 160, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(200, 180, 160, 0.05) 1px, transparent 1px);
+            background-size: 40px 40px;
+            z-index: 0;
+        }
+
+        /* Typography */
+        .text-content {
+            position: relative;
+            z-index: 10;
+            max-width: 65%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .eyebrow {
+            font-family: 'AlibabaSans-Medium', sans-serif;
+            font-size: 14px;
+            letter-spacing: 4px;
+            color: #C5A065;
+            text-transform: uppercase;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .eyebrow::before {
+            content: '';
+            width: 40px;
+            height: 2px;
+            background-color: #C5A065;
+        }
+
+        .main-title {
+            font-family: 'NotoSerifCJKsc-Bold', serif;
+            font-size: 64px;
+            line-height: 1.1;
+            color: #2C1810;
+            margin-bottom: 12px;
+        }
+
+        .highlight-title {
+            font-family: 'NotoSerifCJKsc-Regular', serif;
+            font-size: 64px;
+            line-height: 1.1;
+            color: #B45326; /* Burnt Orange */
+            font-style: italic;
+            position: relative;
+            display: inline-block;
+        }
+
+        .sub-text {
+            font-family: 'AlibabaSans-Regular', sans-serif;
+            font-size: 18px;
+            color: #6D5D55;
+            margin-top: 24px;
+            letter-spacing: 0.5px;
+            border-left: 2px solid #C5A065;
+            padding-left: 16px;
+        }
+
+        /* Visual Elements on Right */
+        .visual-container {
+            position: relative;
+            width: 350px;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 5;
+        }
+
+        .season-circle-main {
+            width: 280px;
+            height: 280px;
+            border: 1px solid rgba(197, 160, 101, 0.3);
+            border-radius: 50%;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .season-circle-inner {
+            width: 200px;
+            height: 200px;
+            background-color: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(5px);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 10px 30px rgba(180, 83, 38, 0.05);
+        }
+
+        .icon-group {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        .leaf-icon {
+            position: absolute;
+            font-size: 120px;
+            color: #B45326;
+            opacity: 0.8;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-15deg);
+            filter: drop-shadow(0 4px 6px rgba(180, 83, 38, 0.2));
+        }
+
+        .wind-icon {
+            position: absolute;
+            font-size: 60px;
+            color: #C5A065;
+            opacity: 0.6;
+            top: 20px;
+            right: 20px;
+        }
+
+        .orbit-dot {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background-color: #2C1810;
+            border-radius: 50%;
+            top: 50%;
+            left: -6px;
+            transform: translateY(-50%);
+        }
+
+        /* Decorative Floating Elements */
+        .deco-leaf-1 {
+            position: absolute;
+            font-size: 48px;
+            color: rgba(180, 83, 38, 0.15);
+            top: 60px;
+            right: 400px;
+            transform: rotate(30deg);
+        }
+
+        .deco-leaf-2 {
+            position: absolute;
+            font-size: 32px;
+            color: rgba(197, 160, 101, 0.2);
+            bottom: 80px;
+            left: 45%;
+            transform: rotate(-15deg);
+        }
+
+        .border-accent {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 6px;
+            background: linear-gradient(90deg, #B45326 0%, #C5A065 100%);
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Background Grids & Shapes -->
+        <div class="grid-lines"></div>
+        <div class="bg-shape-1"></div>
+        <div class="bg-shape-2"></div>
+        
+        <!-- Subtle Floating Leaves -->
+        <i class="ri-leaf-line deco-leaf-1"></i>
+        <i class="ri-seedling-line deco-leaf-2"></i>
+
+        <!-- Main Text Content -->
+        <div class="text-content">
+            <div class="eyebrow">Professional Growth & Resilience</div>
+            <h1 class="main-title">
+                Leadership Isn't About Balance.
+            </h1>
+            <h1 class="highlight-title">
+                It's About Seasons.
+            </h1>
+            <div class="sub-text">
+                Embracing the natural cycles of intensity, rest, and renewal in modern leadership.
+            </div>
+        </div>
+
+        <!-- Right Side Visuals -->
+        <div class="visual-container">
+            <div class="season-circle-main">
+                <div class="orbit-dot"></div>
+                <div class="season-circle-inner">
+                    <i class="ri-leaf-fill leaf-icon"></i>
+                </div>
+                <i class="ri-windy-line wind-icon"></i>
+            </div>
+        </div>
+
+        <!-- Bottom Border Accent -->
+        <div class="border-accent"></div>
+    </div>
+
+</body>
+</html>
