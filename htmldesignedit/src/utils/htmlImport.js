@@ -241,11 +241,40 @@ function isVisible(el, win) {
  * 3. Core: Detect Artboard Bounds
  */
 function detectArtboard(doc, win) {
+  // Priority 1: Check for explicit artboard meta tags
   const metaW = doc.querySelector('meta[name="artboard-width"]')?.content;
   const metaH = doc.querySelector('meta[name="artboard-height"]')?.content;
   if (metaW && metaH) return { width: +metaW, height: +metaH, minX: 0, minY: 0 };
 
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  // Priority 2: Check for explicit body width/height CSS properties
+  // This is more reliable than bounding rect since elements may extend beyond body
+  const bodyStyle = win.getComputedStyle(doc.body);
+  const bodyWidth = parseFloat(bodyStyle.width);
+  const bodyHeight = parseFloat(bodyStyle.height);
+  
+  // If body has explicit pixel dimensions (not 100% or auto), use those
+  if (bodyWidth > 0 && bodyHeight > 0 && 
+      !bodyStyle.width.includes('%') && !bodyStyle.height.includes('%')) {
+    console.log(`🎯 Using body CSS dimensions: ${bodyWidth}x${bodyHeight}`);
+    return { width: Math.round(bodyWidth), height: Math.round(bodyHeight), minX: 0, minY: 0 };
+  }
+  
+  // Priority 3: Check for a main wrapper/container with explicit dimensions
+  const wrappers = doc.querySelectorAll('.wrapper, .container, .artboard, .canvas, [class*="post"], [class*="card"]');
+  for (const wrapper of wrappers) {
+    const wStyle = win.getComputedStyle(wrapper);
+    const wWidth = parseFloat(wStyle.width);
+    const wHeight = parseFloat(wStyle.height);
+    if (wWidth > 100 && wHeight > 100 && 
+        !wStyle.width.includes('%') && !wStyle.height.includes('%')) {
+      console.log(`🎯 Using wrapper dimensions: ${wWidth}x${wHeight}`);
+      return { width: Math.round(wWidth), height: Math.round(wHeight), minX: 0, minY: 0 };
+    }
+  }
+
+  // Priority 4: Fall back to element bounding box calculation
+  // But clamp to body dimensions to avoid including overflow elements
+  let minX = 0, minY = 0, maxX = bodyWidth || 1080, maxY = bodyHeight || 1350;
   const els = Array.from(doc.body.querySelectorAll("*"));
   let found = false;
 
@@ -254,22 +283,23 @@ function detectArtboard(doc, win) {
     if (!isVisible(el, win)) continue;
 
     const r = el.getBoundingClientRect();
-    minX = Math.min(minX, r.left);
-    minY = Math.min(minY, r.top);
-    maxX = Math.max(maxX, r.right);
-    maxY = Math.max(maxY, r.bottom);
-    found = true;
+    // Only include elements within body bounds (ignore overflow)
+    if (r.left >= 0 && r.top >= 0) {
+      maxX = Math.max(maxX, Math.min(r.right, bodyWidth || Infinity));
+      maxY = Math.max(maxY, Math.min(r.bottom, bodyHeight || Infinity));
+      found = true;
+    }
   }
 
-  if (!found || !Number.isFinite(minX)) {
+  if (!found) {
     return { width: 1080, height: 1350, minX: 0, minY: 0 };
   }
 
   return {
     width: Math.ceil(maxX - minX) || 1080,
     height: Math.ceil(maxY - minY) || 1350,
-    minX: Number.isFinite(minX) ? minX : 0,
-    minY: Number.isFinite(minY) ? minY : 0
+    minX: 0,
+    minY: 0
   };
 }
 
