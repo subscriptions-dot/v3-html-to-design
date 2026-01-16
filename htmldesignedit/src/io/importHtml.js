@@ -278,19 +278,27 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
 
   // 3. Wait for Resources (Images/Fonts)
   // This is crucial. If we read rects before layout settles, 'canvas blank'.
+  // Also need to wait for icon fonts (RemixIcon, FontAwesome) to load
   await new Promise((resolve) => {
     // Basic timeout + load check
     iframe.onload = () => {
-       setTimeout(resolve, 800); // Extra safety buffer for fonts
+       console.log("🖼️ Iframe loaded, waiting for fonts...");
+       // Longer wait for icon fonts to load from CDN
+       setTimeout(resolve, 1500);
     };
     // Fallback if onload missed
-    setTimeout(resolve, 2000); 
+    setTimeout(resolve, 3000); 
   });
+  
+  // Extra wait for fonts to render
+  console.log("⏳ Waiting for fonts to fully render...");
+  await new Promise(r => setTimeout(r, 500));
 
   // 3b. Convert icon fonts to SVG BEFORE the DOM walk
   // This replaces <i class="ri-xxx"> with actual <svg> elements
-  console.log("Converting icon fonts to SVG...");
-  await convertIconsToSVGInDOM(doc, iframe.contentWindow);
+  console.log("🔄 Converting icon fonts to SVG...");
+  const convertedCount = await convertIconsToSVGInDOM(doc, iframe.contentWindow);
+  console.log(`🎨 Icon conversion complete: ${convertedCount} icons converted to SVG`);
 
   // 4. Parse DOM -> Nodes
   const nodes = [];
@@ -515,14 +523,70 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
   for (const node of nodes) {
     if (node.needsRasterize && node.rasterElement) {
       try {
-        // Use the imported toPng function directly
-        const dataUrl = await toPng(node.rasterElement, {
+        const el = node.rasterElement;
+        
+        // Clone element with all computed styles to main document for rasterization
+        // html-to-image works better in main document context
+        const clonedEl = el.cloneNode(true);
+        const iframeWin = iframe.contentWindow;
+        
+        // Create wrapper in main document
+        const wrapper = document.createElement('div');
+        wrapper.style.cssText = `
+          position: fixed;
+          left: -9999px;
+          top: -9999px;
+          width: ${Math.ceil(node.w)}px;
+          height: ${Math.ceil(node.h)}px;
+          overflow: hidden;
+          background: transparent;
+          z-index: -1;
+        `;
+        
+        // Copy computed styles to cloned element
+        const computeAndApply = (src, dest) => {
+          const srcStyles = iframeWin.getComputedStyle(src);
+          dest.style.cssText = srcStyles.cssText;
+          // Also copy filter explicitly
+          if (srcStyles.filter) dest.style.filter = srcStyles.filter;
+          if (srcStyles.backgroundColor) dest.style.backgroundColor = srcStyles.backgroundColor;
+          if (srcStyles.background) dest.style.background = srcStyles.background;
+        };
+        
+        computeAndApply(el, clonedEl);
+        
+        // Also copy styles to child elements (for blobs in mesh-container)
+        const srcChildren = el.querySelectorAll('*');
+        const destChildren = clonedEl.querySelectorAll('*');
+        for (let i = 0; i < srcChildren.length && i < destChildren.length; i++) {
+          computeAndApply(srcChildren[i], destChildren[i]);
+        }
+        
+        // Position cloned element
+        clonedEl.style.position = 'absolute';
+        clonedEl.style.left = '0';
+        clonedEl.style.top = '0';
+        clonedEl.style.width = `${Math.ceil(node.w)}px`;
+        clonedEl.style.height = `${Math.ceil(node.h)}px`;
+        clonedEl.style.margin = '0';
+        
+        wrapper.appendChild(clonedEl);
+        document.body.appendChild(wrapper);
+        
+        // Small delay for styles to apply
+        await new Promise(r => setTimeout(r, 50));
+        
+        // Use the imported toPng function on the cloned element
+        const dataUrl = await toPng(clonedEl, {
           width: Math.ceil(node.w),
           height: Math.ceil(node.h),
           pixelRatio: 2, // Higher quality
           cacheBust: true,
-          // Don't override styles - let the element render naturally with its filter
+          backgroundColor: null, // Preserve transparency
         });
+        
+        // Cleanup
+        document.body.removeChild(wrapper);
         
         // Update node with rasterized image
         node.src = dataUrl;
@@ -531,9 +595,9 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
         delete node.filter;
         delete node.fill;
         
-        console.log(`Successfully rasterized: ${node.name}`);
+        console.log(`✅ Successfully rasterized: ${node.name}`);
       } catch (e) {
-        console.warn(`Failed to rasterize ${node.name}:`, e);
+        console.warn(`⚠️ Failed to rasterize ${node.name}:`, e.message || e);
         // Fallback: keep as placeholder rect
         node.type = 'rect';
         node.fill = node.fill || '#333333';

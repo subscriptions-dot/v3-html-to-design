@@ -458,22 +458,46 @@ function nodeToSVG(node, nodes, usedFonts = new Set(), gradientDefs = {}) {
             ${transform}/>`;
   }
   
-  if (node.type === 'icon' && node.svgContent) {
-    // Export icon as inline SVG group with its path data
-    // This keeps icons as editable vector paths in Illustrator
+  if (node.type === 'icon' && (node.svgContent || node.svgFull)) {
+    // Export icon using the full preserved SVG markup if available
+    // This keeps all root attributes (fill, stroke, defs, clipPath) intact
     const { fill } = parseColorToSVG(node.fill || '#ffffff');
     
-    // Icon SVG paths are typically relative to a 24x24 viewBox
+    // Parse viewBox to get original dimensions
+    const viewBox = node.viewBox || '0 0 24 24';
+    const vbParts = viewBox.split(/\s+/).map(Number);
+    const vbWidth = vbParts[2] || 24;
+    const vbHeight = vbParts[3] || 24;
+    
     // Scale factor to match the node's actual size
-    const scaleX = (node.w || 24) / 24;
-    const scaleY = (node.h || 24) / 24;
+    const scaleX = (node.w || 24) / vbWidth;
+    const scaleY = (node.h || 24) / vbHeight;
     
-    // Recolor paths to match node fill
-    const recoloredContent = node.svgContent.replace(/fill="[^"]*"/g, `fill="${fill}"`);
+    // If we have the full SVG, extract and use it with proper attributes
+    if (node.svgFull) {
+      // Parse out the inner content from svgFull (remove outer <svg> wrapper)
+      // and preserve all original attributes like fill="none", stroke settings, etc.
+      const svgMatch = node.svgFull.match(/<svg[^>]*>([\s\S]*)<\/svg>/i);
+      const innerContent = svgMatch ? svgMatch[1] : node.svgContent || '';
+      
+      // Only replace 'currentColor' with the specified fill
+      const recoloredContent = innerContent
+        .replace(/fill="currentColor"/g, `fill="${fill}"`)
+        .replace(/stroke="currentColor"/g, `stroke="${fill}"`);
+      
+      return `<g id="${layerId}" data-name="${layerName}" ${transform} opacity="${opacity}">
+        <g transform="scale(${scaleX}, ${scaleY})">
+          ${recoloredContent}
+        </g>
+      </g>`;
+    }
     
-    // Use existing buildTransform for position/rotation/skew/offset
-    // Then wrap content in inner group for scale normalization
-    // This preserves any rotation/skew/offset applied in the editor
+    // Fallback: use svgContent directly
+    const content = node.svgContent || '';
+    const recoloredContent = content
+      .replace(/fill="currentColor"/g, `fill="${fill}"`)
+      .replace(/stroke="currentColor"/g, `stroke="${fill}"`);
+    
     return `<g id="${layerId}" data-name="${layerName}" ${transform} opacity="${opacity}">
       <g transform="scale(${scaleX}, ${scaleY})">
         ${recoloredContent}

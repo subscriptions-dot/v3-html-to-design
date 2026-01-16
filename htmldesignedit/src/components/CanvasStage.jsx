@@ -1613,33 +1613,47 @@ export default function CanvasStage({ stageRef }) {
     }
 
     if (n.type === "image") {
-      // Update ImgNode wrapper to respect locked state via draggable prop if needed
-      // But ImgNode uses draggable={!n.locked} internally in the render above. 
-      // We should pass isDraggable override if possible, or update ImgNode.
-      // Since ImgNode is defined outside, let's pass it a new prop "isDraggable" or relying on overriding.
-      // Wait, ImgNode takes properties from `n`. I should probably pass a prop to ImgNode.
-      // The `ImgNode` definition at the top uses `draggable={!n.locked}`.
-      // I need to change how ImgNode is called or defined.
-      // For now, let's assume ImgNode needs to be updated or we pass an override.
-      // Actually, ImgNode is defined in this file. I can update it in a separate tool call if needed.
-      // Or I can modify it right now? No, ImgNode is outside this block.
-      // I will rely on standard props for now and fix ImgNode in next step or use cloning.
-      // Actually, I can allow ImgNode to receive `draggable` prop override.
-      // But looking at line 366... I can't easily change ImgNode definition here.
-      // Let's stick with updating the main render loop first.
-      
-      // WORKAROUND: We can temporarily inject a property into 'n' or Clone it? 
-      // No, that causes re-renders.
-      
-      // Let's just return ImgNode as is, and I will update ImgNode in a separate Edit.
       return (
         <ImgNode
           key={n.id}
           n={n}
-          draggableOverride={isDraggable} // I will update ImgNode to use this
+          draggableOverride={isDraggable}
           onSelect={(e) => selectIfAllowed(n, e)}
           onDragEnd={(e) => onDragEnd(n.id, e)}
           onTransformEnd={(e) => onTransformEnd(n.id, e, "image")}
+        />
+      );
+    }
+
+    if (n.type === "icon") {
+      // Render icon as an image using the full SVG or reconstructed SVG
+      // Use svgFull if available (full outerHTML with all attributes), otherwise reconstruct
+      let svgMarkup;
+      if (n.svgFull) {
+        // Use the preserved full SVG with original attributes
+        svgMarkup = n.svgFull;
+      } else {
+        // Fallback: reconstruct with viewBox
+        const viewBox = n.viewBox || '0 0 24 24';
+        svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${n.w || 24}" height="${n.h || 24}" viewBox="${viewBox}">${n.svgContent || ''}</svg>`;
+      }
+      const dataUrl = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgMarkup)))}`;
+      
+      // Create a temporary image node for rendering
+      const iconAsImage = {
+        ...n,
+        type: 'image',
+        src: dataUrl
+      };
+      
+      return (
+        <ImgNode
+          key={n.id}
+          n={iconAsImage}
+          draggableOverride={isDraggable}
+          onSelect={(e) => selectIfAllowed(n, e)}
+          onDragEnd={(e) => onDragEnd(n.id, e)}
+          onTransformEnd={(e) => onTransformEnd(n.id, e, "icon")}
         />
       );
     }

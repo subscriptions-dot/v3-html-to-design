@@ -82,13 +82,25 @@ async function convertIconsToSVG(doc, win) {
         
         // Get actual color value (not 'currentColor')
         const fillColor = cs.color && cs.color !== 'currentColor' ? cs.color : '#ffffff';
-        svg.style.fill = parseColor(fillColor);
         
-        // Also set fill on all path elements inside SVG
-        const paths = svg.querySelectorAll('path, circle, rect, polygon');
+        // ONLY replace 'currentColor' fills - preserve any explicit colors in the SVG
+        // This keeps multi-color and outlined icons intact
+        const paths = svg.querySelectorAll('path, circle, rect, polygon, line');
         paths.forEach(p => {
-          p.setAttribute('fill', parseColor(fillColor));
+          const currentFill = p.getAttribute('fill');
+          // Only replace if fill is 'currentColor' or not set
+          if (currentFill === 'currentColor' || !currentFill) {
+            p.setAttribute('fill', parseColor(fillColor));
+          }
+          // Also handle stroke
+          const currentStroke = p.getAttribute('stroke');
+          if (currentStroke === 'currentColor') {
+            p.setAttribute('stroke', parseColor(fillColor));
+          }
         });
+        
+        // Set svg fill style for elements that inherit
+        svg.style.fill = parseColor(fillColor);
         
         // Replace icon element with SVG
         iconEl.replaceWith(svg);
@@ -104,29 +116,40 @@ async function convertIconsToSVG(doc, win) {
 
 /**
  * 0. Helper: Rasterize Element to PNG
+ * Now accepts either an element directly or a selector string
  */
-async function rasterizeElement(doc, selector, width, height) {
-  const el = doc.querySelector(selector);
-  if (!el) return null;
+async function rasterizeElement(doc, elOrSelector, width, height) {
+  const el = typeof elOrSelector === 'string' 
+    ? doc.querySelector(elOrSelector) 
+    : elOrSelector;
+    
+  if (!el) {
+    console.warn(`Rasterize failed: element not found`);
+    return null;
+  }
 
+  const name = el.className ? el.className.split(' ')[0] : el.tagName;
+  
   try {
-     console.log(`Rasterizing: ${selector}...`);
+     console.log(`📸 Rasterizing: ${name}...`);
      const pngPromise = toPng(el, {
         width, height,
-        pixelRatio: 1,
-        style: { transform: 'none' }, // simplified style
+        pixelRatio: 2, // Higher quality for blur effects
+        style: { transform: 'none' },
         cacheBust: true,
+        backgroundColor: null, // Preserve transparency
+        // Don't skip fonts - needed for proper rendering
      });
      
      const timeoutPromise = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error("Timeout")), 5000) // 5 sec for complex effects
+        setTimeout(() => reject(new Error("Timeout")), 10000) // 10 sec for complex effects with fonts
      );
 
      const dataUrl = await Promise.race([pngPromise, timeoutPromise]);
-     console.log(`Rasterized ${selector} Success.`);
+     console.log(`✅ Rasterized ${name} - ${dataUrl.length} bytes`);
      return dataUrl;
   } catch (err) {
-     console.warn("Rasterize failed (or timed out) for", selector, err);
+     console.warn(`⚠️ Rasterize failed for ${name}:`, err.message);
      return null;
   }
 }
@@ -412,19 +435,35 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
 
     // Handle SVG elements (converted icons)
     if (tag === "svg") {  // lowercase - browser returns "svg" not "SVG"
-       // Convert SVG to data URL synchronously
-       const svgData = new XMLSerializer().serializeToString(el);
-       const base64 = btoa(unescape(encodeURIComponent(svgData)));
-       const dataUrl = `data:image/svg+xml;base64,${base64}`;
+       // Get the full SVG outerHTML with all attributes preserved
+       const svgFull = el.outerHTML;
        
+       // Get viewBox for proper scaling
+       const viewBox = el.getAttribute('viewBox') || '0 0 24 24';
+       
+       // Get fill color from the first path element
+       const firstPath = el.querySelector('path, circle, rect, polygon');
+       let fillColor = '#ffffff';
+       if (firstPath) {
+         const pathFill = firstPath.getAttribute('fill');
+         if (pathFill && pathFill !== 'currentColor') {
+           fillColor = parseColor(pathFill);
+         }
+       }
+       
+       // Store as icon type with FULL SVG preserved for vector export
        out.push({
-         id: "svg-" + nanoid(6),
-         type: "image",
+         id: "icon-" + nanoid(6),
+         type: "icon",
          name: "Icon",
          x, y, w, h,
-         src: dataUrl,
+         svgFull: svgFull,           // Full SVG with all attributes for export
+         svgContent: el.innerHTML,   // Inner paths for backward compat
+         viewBox: viewBox,           // Original viewBox
+         fill: fillColor,
          ...commonProps
        });
+       console.log(`  ✅ Extracted icon at (${x},${y}) size ${w}x${h}`);
        continue;
     }
 
@@ -813,7 +852,8 @@ export async function importHtmlToNodes(html, options) {
         await new Promise(r => setTimeout(r, 50));
       }
       
-      const dataUrl = await rasterizeElement(doc, el.tagName + (el.className ? '.' + el.className.split(' ')[0] : ''), captureW, captureH);
+      // Pass element directly for more reliable rasterization
+      const dataUrl = await rasterizeElement(doc, el, captureW, captureH);
       
       // Restore icons immediately
       if (iconStates.length > 0) {
