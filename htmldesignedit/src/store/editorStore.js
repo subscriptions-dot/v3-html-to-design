@@ -33,6 +33,11 @@ export const useEditorStore = create((set, get) => ({
   activeColor: '#000000',
   setActiveColor: (color) => set({ activeColor: color }),
 
+  // Theme (dark/light mode)
+  theme: 'dark',
+  toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
+  setTheme: (theme) => set({ theme }),
+
   // Grid & Snap State
   gridEnabled: false,
   snapEnabled: false,

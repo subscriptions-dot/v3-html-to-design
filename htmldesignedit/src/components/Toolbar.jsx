@@ -1,32 +1,30 @@
 import React, { useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
-import { Icons } from '../icons/IconStore';
 
 export default function Toolbar() {
-  const { activeTool, setActiveTool, activeColor, setActiveColor } = useEditorStore();
+  const { activeTool, setActiveTool, activeColor, setActiveColor, theme, toggleTheme } = useEditorStore();
   const [hoveredTool, setHoveredTool] = useState(null);
   const [expandedGroup, setExpandedGroup] = useState(null);
 
-  // Tool groups with nested tools
+  // Tools that are not yet fully implemented (disabled with tooltip)
+  const disabledTools = ['clone-stamp', 'healing-brush', 'patch', 'eraser', 'lasso', 'quick-select'];
+
+  // Tool groups with nested tools - cleaned up icons
   const toolGroups = [
     {
       id: "move",
-      primary: { id: "select", iconClass: "ri-cursor-fill", label: "Move Tool", shortcut: "V" }, // Cursor/Move
+      primary: { id: "select", iconClass: "ri-cursor-fill", label: "Move Tool", shortcut: "V" },
       nested: []
     },
     {
       id: "selection",
-      primary: { id: "marquee", iconClass: "ri-checkbox-blank-line", label: "Rectangle Select", shortcut: "M" }, // Marquee
-      nested: [
-        { id: "lasso", iconClass: "ri-anticlockwise-2-line", label: "Lasso Select", shortcut: "L" } // Lasso approximation
-      ]
+      primary: { id: "marquee", iconClass: "ri-checkbox-blank-line", label: "Rectangle Select", shortcut: "M" },
+      nested: []
     },
     {
       id: "magic",
       primary: { id: "magic-wand", iconClass: "ri-magic-line", label: "Magic Wand", shortcut: "W" },
-      nested: [
-        { id: "quick-select", iconClass: "ri-focus-3-line", label: "Quick Selection", shortcut: "W" }
-      ]
+      nested: []
     },
     {
       id: "crop",
@@ -35,47 +33,37 @@ export default function Toolbar() {
     },
     {
       id: "eyedropper",
-      primary: { id: "eyedropper", iconClass: "ri-contrast-drop-line", label: "Eyedropper", shortcut: "I" },
+      primary: { id: "eyedropper", iconClass: "ri-drop-line", label: "Eyedropper", shortcut: "I" },
       nested: []
     },
     {
       id: "paint",
-      primary: { id: "brush", iconClass: "ri-brush-line", label: "Brush Tool", shortcut: "B" },
-      nested: [
-        { id: "eraser", iconClass: "ri-eraser-line", label: "Eraser Tool", shortcut: "E" }
-      ]
-    },
-    {
-      id: "healing",
-      primary: { id: "clone-stamp", iconClass: "ri-stamp-line", label: "Clone Stamp", shortcut: "S" },
-      nested: [
-        { id: "healing-brush", iconClass: "ri-first-aid-kit-line", label: "Healing Brush", shortcut: "J" },
-        { id: "patch", iconClass: "ri-band-aid-line", label: "Patch Tool", shortcut: "J" }
-      ]
+      primary: { id: "brush", iconClass: "ri-brush-fill", label: "Brush Tool", shortcut: "B" },
+      nested: []
     },
     {
       id: "fill",
-      primary: { id: "gradient", iconClass: "ri-contrast-2-line", label: "Gradient Tool", shortcut: "G" },
+      primary: { id: "gradient", iconClass: "ri-contrast-2-fill", label: "Gradient Tool", shortcut: "G" },
       nested: [
         { id: "paint-bucket", iconClass: "ri-paint-fill", label: "Paint Bucket", shortcut: "G" }
       ]
     },
     {
       id: "vector",
-      primary: { id: "pen", iconClass: "ri-pen-nib-line", label: "Pen Tool", shortcut: "P" },
+      primary: { id: "pen", iconClass: "ri-pen-nib-fill", label: "Pen Tool", shortcut: "P" },
       nested: []
     },
     {
       id: "text",
-      primary: { id: "text", iconClass: "ri-text", label: "Type Tool", shortcut: "T" },
+      primary: { id: "text", iconClass: "ri-font-size-2", label: "Type Tool", shortcut: "T" },
       nested: []
     },
     {
       id: "shapes",
-      primary: { id: "rect", iconClass: "ri-square-fill", label: "Rectangle", shortcut: "U" },
+      primary: { id: "rect", iconClass: "ri-checkbox-blank-fill", label: "Rectangle", shortcut: "U" },
       nested: [
-        { id: "circle", iconClass: "ri-circle-fill", label: "Ellipse", shortcut: "U" },
-        { id: "arrow", iconClass: "ri-arrow-right-line", label: "Arrow Tool", shortcut: "U" },
+        { id: "circle", iconClass: "ri-checkbox-blank-circle-fill", label: "Ellipse", shortcut: "U" },
+        { id: "arrow", iconClass: "ri-arrow-right-up-line", label: "Arrow Tool", shortcut: "U" },
         { id: "polygon", iconClass: "ri-hexagon-fill", label: "Polygon", shortcut: "U" },
         { id: "star", iconClass: "ri-star-fill", label: "Star", shortcut: "U" }
       ]
@@ -84,7 +72,7 @@ export default function Toolbar() {
       id: "navigation",
       primary: { id: "hand", iconClass: "ri-hand", label: "Hand Tool", shortcut: "H" },
       nested: [
-        { id: "zoom", iconClass: "ri-search-line", label: "Zoom Tool", shortcut: "Z" }
+        { id: "zoom", iconClass: "ri-zoom-in-line", label: "Zoom Tool", shortcut: "Z" }
       ]
     }
   ];
@@ -109,17 +97,29 @@ export default function Toolbar() {
     return nestedTool || group.primary;
   };
 
+  // Theme-aware colors
+  const isDark = theme === 'dark';
+  const colors = {
+    bg: isDark ? '#535353' : '#e8e8e8',
+    bgHover: isDark ? '#4a4a4a' : '#d0d0d0',
+    bgActive: isDark ? '#3a3a3a' : '#c0c0c0',
+    border: isDark ? '#3a3a3a' : '#c0c0c0',
+    text: isDark ? '#e0e0e0' : '#333333',
+    textMuted: isDark ? '#9aa0a6' : '#666666',
+    accent: '#1a73e8'
+  };
+
   return (
     <div className="toolbar-vertical" style={{
         display: 'flex',
         flexDirection: 'column',
         width: '52px',
-        backgroundColor: '#535353',
-        borderRight: '1px solid #3a3a3a',
+        backgroundColor: colors.bg,
+        borderRight: `1px solid ${colors.border}`,
         alignItems: 'center',
         paddingTop: '8px',
         height: '100%',
-        color: '#e0e0e0',
+        color: colors.text,
         position: 'relative',
         fontFamily: '"Open Sans", "Segoe UI", sans-serif'
     }}>
@@ -151,16 +151,16 @@ export default function Toolbar() {
                     height: '44px',
                     margin: '2px 0',
                     border: 'none',
-                    borderLeft: isActive ? '3px solid #1a73e8' : '3px solid transparent',
+                    borderLeft: isActive ? `3px solid ${colors.accent}` : '3px solid transparent',
                     borderRadius: isActive ? '0 6px 6px 0' : '6px',
-                    backgroundColor: isActive ? '#3a3a3a' : (hoveredTool === group.id ? '#4a4a4a' : 'transparent'),
-                    color: isActive ? '#fff' : '#e0e0e0',
+                    backgroundColor: isActive ? colors.bgActive : (hoveredTool === group.id ? colors.bgHover : 'transparent'),
+                    color: isActive ? colors.text : colors.text,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     cursor: 'pointer',
                     position: 'relative',
-                    transition: 'all 0.25s ease-in-out',
+                    transition: 'all 0.2s ease',
                     marginLeft: isActive ? '-3px' : '0',
                     outline: 'none'
                 }}
@@ -284,14 +284,62 @@ export default function Toolbar() {
       {/* Spacer */}
       <div style={{ flex: 1 }} />
 
-      {/* Color Swatches */}
+      {/* Theme Toggle */}
+      <button
+        onClick={() => toggleTheme && toggleTheme()}
+        onMouseEnter={() => setHoveredTool('theme')}
+        onMouseLeave={() => setHoveredTool(null)}
+        style={{
+          width: '36px',
+          height: '36px',
+          margin: '4px',
+          border: 'none',
+          borderRadius: '6px',
+          backgroundColor: hoveredTool === 'theme' ? colors.bgHover : 'transparent',
+          color: colors.text,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          fontSize: '18px'
+        }}
+        title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      >
+        <i className={isDark ? 'ri-sun-line' : 'ri-moon-line'} />
+      </button>
+
+      {/* Color Palette */}
       <div style={{ 
         padding: '8px', 
         display: 'flex', 
         flexDirection: 'column', 
         alignItems: 'center',
-        gap: '4px'
+        gap: '6px'
       }}>
+        {/* Quick Color Swatches */}
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(2, 1fr)', 
+          gap: '3px',
+          marginBottom: '4px'
+        }}>
+          {['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'].map(color => (
+            <div
+              key={color}
+              onClick={() => setActiveColor(color)}
+              style={{
+                width: '12px',
+                height: '12px',
+                backgroundColor: color,
+                border: activeColor === color ? '2px solid #1a73e8' : '1px solid #555',
+                borderRadius: '2px',
+                cursor: 'pointer'
+              }}
+            />
+          ))}
+        </div>
+        
+        {/* Main Color Picker */}
         <div style={{ position: 'relative', width: '28px', height: '28px' }}>
           <input
             type="color"

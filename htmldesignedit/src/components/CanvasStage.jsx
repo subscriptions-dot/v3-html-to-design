@@ -313,8 +313,6 @@ export default function CanvasStage({ stageRef }) {
   // Update Transformer on selection change
   useEffect(() => {
     if (trRef.current && stageRef.current) {
-        // Find Konva nodes corresponding to selectedIds
-        // Using findOne with selector '#node-ID'
         const nodesToTransform = selectedIds
             .map(id => stageRef.current.findOne(`#node-${id}`))
             .filter(node => node);
@@ -325,20 +323,7 @@ export default function CanvasStage({ stageRef }) {
   }, [selectedIds, nodes]);
 
   // Selection Overlay State (Marching Ants)
-  const [selectionPath, setSelectionPath] = useState(null); // SVG Path string or points array
-  // Update Transformer on selection change
-  useEffect(() => {
-    if (trRef.current && stageRef.current) {
-        // Find Konva nodes corresponding to selectedIds
-        // Using findOne with selector '#node-ID'
-        const nodesToTransform = selectedIds
-            .map(id => stageRef.current.findOne(`#node-${id}`))
-            .filter(node => node);
-            
-        trRef.current.nodes(nodesToTransform);
-        trRef.current.getLayer()?.batchDraw();
-    }
-  }, [selectedIds, nodes]);
+  const [selectionPath, setSelectionPath] = useState(null);
 
   // Selection Overlay State (Pixel Mask for Magic Wand)
   const [selectionOverlay, setSelectionOverlay] = useState(null); // Canvas element
@@ -676,7 +661,7 @@ export default function CanvasStage({ stageRef }) {
             locked: false,
             opacity: 1
           };
-          addNode(newTextLayer);
+          addNodes([newTextLayer]);
           setSelected(newId);
           pushHistory();
           return newTextLayer;
@@ -732,7 +717,7 @@ export default function CanvasStage({ stageRef }) {
     }
 
     // Paint Bucket Tool - Flood fill
-    if (activeTool === 'paintbucket') {
+    if (activeTool === 'paintbucket' || activeTool === 'paint-bucket') {
       e.cancelBubble = true;
       
       const stage = stageRef.current;
@@ -1260,10 +1245,10 @@ export default function CanvasStage({ stageRef }) {
     console.log(`✅ Rendering node: ${n.name || n.id} (${n.type})`);
     
     
-    // CRITICAL FIX: Disable Konva's native draggable completely
-    // Konva's built-in drag was interfering with our custom MoveTool
-    // This was causing objects to stick to the mouse cursor
-    const isDraggable = false; // Always false - we handle ALL dragging via MoveTool in handleMouseMove
+    // Keep Konva draggable enabled ONLY for select/move tools
+    // This enables both click-to-select AND drag functionality through Konva
+    // MoveTool's custom logic still gets first priority in handleMouseDown
+    const isDraggable = !n.locked && (activeTool === 'select' || activeTool === 'move');
 
 
     if (n.type === "rect") {

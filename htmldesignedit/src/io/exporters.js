@@ -36,14 +36,27 @@ export async function exportNodeAsBlob(node, { pixelRatio = 2 } = {}) {
 }
 
 /**
- * Convert a single node to SVG element
+ * Convert a single node to SVG element - Illustrator compatible
  */
 function nodeToSVG(node, nodes) {
   if (!node.visible) return '';
   
   const opacity = node.opacity ?? 1;
   const rotation = node.rotation || 0;
-  const transform = rotation ? `rotate(${rotation} ${node.x || 0} ${node.y || 0})` : '';
+  const x = node.x || 0;
+  const y = node.y || 0;
+  
+  // Generate unique ID for Illustrator layer naming
+  const layerId = `layer-${node.id || Math.random().toString(36).slice(2)}`;
+  const layerName = (node.name || node.type || 'unnamed').replace(/[<>&"']/g, '');
+  
+  // Build transform string properly for Illustrator compatibility
+  let transform = '';
+  if (rotation) {
+    const cx = x + (node.w || node.radius || 0) / 2;
+    const cy = y + (node.h || node.radius || 0) / 2;
+    transform = `rotate(${rotation}, ${cx}, ${cy})`;
+  }
   
   if (node.type === 'rect') {
     const fill = node.fill || '#000000';
@@ -51,7 +64,7 @@ function nodeToSVG(node, nodes) {
     const strokeWidth = node.strokeWidth || 0;
     const radius = node.radius || 0;
     
-    return `<rect x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" 
+    return `<rect id="${layerId}" data-name="${layerName}" x="${x}" y="${y}" width="${node.w}" height="${node.h}" 
             fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" 
             rx="${radius}" ry="${radius}" opacity="${opacity}" 
             ${transform ? `transform="${transform}"` : ''}/>`;
@@ -59,10 +72,8 @@ function nodeToSVG(node, nodes) {
   
   if (node.type === 'circle') {
     const fill = node.fill || '#000000';
-    const cx = node.x || 0;
-    const cy = node.y || 0;
     
-    return `<circle cx="${cx}" cy="${cy}" r="${node.radius}" 
+    return `<circle id="${layerId}" data-name="${layerName}" cx="${x}" cy="${y}" r="${node.radius}" 
             fill="${fill}" opacity="${opacity}"
             ${transform ? `transform="${transform}"` : ''}/>`;
   }
@@ -70,28 +81,98 @@ function nodeToSVG(node, nodes) {
   if (node.type === 'text') {
     const fill = node.fill || '#000000';
     const fontSize = node.fontSize || 16;
-    const fontFamily = node.fontFamily || 'Arial';
+    const fontFamily = node.fontFamily || 'Arial, sans-serif';
+    const fontWeight = node.fontStyle?.includes('bold') ? 'bold' : 'normal';
+    const fontStyle = node.fontStyle?.includes('italic') ? 'italic' : 'normal';
     const text = (node.text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const lines = text.split('\n');
     
-    return `<text x="${node.x}" y="${node.y + fontSize}" 
-            font-family="${fontFamily}" font-size="${fontSize}" 
+    // Multi-line text support for Illustrator
+    const tspans = lines.map((line, i) => 
+      `<tspan x="${x}" dy="${i === 0 ? 0 : fontSize * 1.2}">${line}</tspan>`
+    ).join('');
+    
+    return `<text id="${layerId}" data-name="${layerName}" x="${x}" y="${y + fontSize}" 
+            font-family="${fontFamily}" font-size="${fontSize}px" font-weight="${fontWeight}" font-style="${fontStyle}"
             fill="${fill}" opacity="${opacity}"
-            ${transform ? `transform="${transform}"` : ''}>${text}</text>`;
+            ${transform ? `transform="${transform}"` : ''}>${tspans}</text>`;
+  }
+  
+  if (node.type === 'polygon') {
+    const fill = node.fill || '#000000';
+    const sides = node.sides || 6;
+    const radius = node.radius || 50;
+    
+    // Generate polygon points
+    const points = [];
+    for (let i = 0; i < sides; i++) {
+      const angle = (Math.PI * 2 * i) / sides - Math.PI / 2;
+      points.push(`${x + radius * Math.cos(angle)},${y + radius * Math.sin(angle)}`);
+    }
+    
+    return `<polygon id="${layerId}" data-name="${layerName}" points="${points.join(' ')}" 
+            fill="${fill}" opacity="${opacity}"
+            ${transform ? `transform="${transform}"` : ''}/>`;
+  }
+  
+  if (node.type === 'star') {
+    const fill = node.fill || '#000000';
+    const numPoints = node.numPoints || 5;
+    const outerRadius = node.outerRadius || 50;
+    const innerRadius = node.innerRadius || 25;
+    
+    // Generate star points
+    const points = [];
+    for (let i = 0; i < numPoints * 2; i++) {
+      const radius = i % 2 === 0 ? outerRadius : innerRadius;
+      const angle = (Math.PI * i) / numPoints - Math.PI / 2;
+      points.push(`${x + radius * Math.cos(angle)},${y + radius * Math.sin(angle)}`);
+    }
+    
+    return `<polygon id="${layerId}" data-name="${layerName}" points="${points.join(' ')}" 
+            fill="${fill}" opacity="${opacity}"
+            ${transform ? `transform="${transform}"` : ''}/>`;
+  }
+  
+  if (node.type === 'line' || node.type === 'arrow') {
+    const stroke = node.stroke || '#000000';
+    const strokeWidth = node.strokeWidth || 2;
+    const pts = node.points || [0, 0, 100, 100];
+    const pathData = `M ${pts[0]} ${pts[1]} L ${pts[2]} ${pts[3]}`;
+    
+    let markerEnd = '';
+    if (node.type === 'arrow') {
+      markerEnd = 'marker-end="url(#arrowhead)"';
+    }
+    
+    return `<path id="${layerId}" data-name="${layerName}" d="${pathData}" 
+            stroke="${stroke}" stroke-width="${strokeWidth}" fill="none"
+            opacity="${opacity}" ${markerEnd}
+            ${transform ? `transform="${transform}"` : ''}/>`;
   }
   
   if (node.type === 'image' && node.src) {
-    return `<image x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" 
-            href="${node.src}" opacity="${opacity}"
+    return `<image id="${layerId}" data-name="${layerName}" x="${x}" y="${y}" width="${node.w}" height="${node.h}" 
+            href="${node.src}" preserveAspectRatio="none" opacity="${opacity}"
             ${transform ? `transform="${transform}"` : ''}/>`;
   }
   
   if (node.type === 'group') {
     const children = nodes.filter(n => n.parentId === node.id);
-    const childrenSVG = children.map(child => nodeToSVG(child, nodes)).join('\n');
+    // For groups, render children with their relative positions (already stored relative to group)
+    const childrenSVG = children.map(child => {
+      // Clone child with absolute coordinates for rendering
+      const absoluteChild = {
+        ...child,
+        x: (child.x || 0) + x,
+        y: (child.y || 0) + y
+      };
+      return nodeToSVG(absoluteChild, nodes);
+    }).join('\n    ');
     
-    return `<g transform="translate(${node.x || 0}, ${node.y || 0}) ${rotation ? `rotate(${rotation})` : ''}" opacity="${opacity}">
-      ${childrenSVG}
-    </g>`;
+    return `<g id="${layerId}" data-name="${layerName}" ${rotation ? `transform="rotate(${rotation}, ${x}, ${y})"` : ''} opacity="${opacity}">
+    ${childrenSVG}
+  </g>`;
   }
   
   return '';
@@ -121,66 +202,49 @@ export function buildSVGFromNodes(nodes, page) {
 }
 
 /**
- * Export stage as hybrid SVG (Illustrator optimized)
- * - Layer 1: Background (rasterized image with effects)
- * - Layer 2: Editable content (vector text/shapes)
+ * Export stage as SVG (Adobe Illustrator optimized)
+ * - Fully editable vector content with proper layer structure
+ * - Compatible with Illustrator, Inkscape, Figma
  */
 export async function exportStageAsSVG(nodes, page, stage) {
   if (!nodes || !page) throw new Error("Nodes and page data required");
   
-  // Step 1: Capture background with effects
-  let backgroundDataUrl = '';
-  if (stage) {
-    try {
-      // Hide transformer for clean background
-      const transformer = stage.findOne('Transformer');
-      const wasVisible = transformer?.visible();
-      if (transformer) transformer.hide();
-      
-      backgroundDataUrl = stage.toDataURL({ 
-        pixelRatio: 3, 
-        mimeType: "image/png" 
-      });
-      
-      if (transformer && wasVisible) transformer.show();
-      stage.batchDraw();
-    } catch (err) {
-      console.warn('Could not capture background:', err);
-    }
-  }
-  
-  // Step 2: Build editable vector layers
-  const topLevelNodes = nodes.filter(n => !n.parentId && n.visible);
+  // Build editable vector layers
+  const topLevelNodes = nodes.filter(n => !n.parentId && n.visible !== false);
   const vectorLayers = topLevelNodes.map(node => nodeToSVG(node, nodes)).join('\n    ');
   
-  // Step 3: Build clean SVG structure
+  // Build clean SVG structure optimized for Illustrator
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" 
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" 
+     xmlns="http://www.w3.org/2000/svg" 
      xmlns:xlink="http://www.w3.org/1999/xlink"
      width="${page.width}" 
      height="${page.height}" 
-     viewBox="0 0 ${page.width} ${page.height}">
+     viewBox="0 0 ${page.width} ${page.height}"
+     xml:space="preserve">
   
-  <!-- Layer 1: Background (with effects) -->
-  <g id="Background-Layer" opacity="1">
-    ${backgroundDataUrl 
-      ? `<image id="Background-Image" x="0" y="0" width="${page.width}" height="${page.height}" xlink:href="${backgroundDataUrl}"/>` 
-      : `<rect id="Background-Rect" width="100%" height="100%" fill="${page.background || '#ffffff'}"/>`
-    }
+  <!-- Arrow marker definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="currentColor"/>
+    </marker>
+  </defs>
+  
+  <!-- Background Layer -->
+  <g id="Background">
+    <rect id="bg-rect" x="0" y="0" width="${page.width}" height="${page.height}" fill="${page.background || '#ffffff'}"/>
   </g>
   
-  <!-- Layer 2: Editable Content -->
-  <g id="Content-Layer" opacity="1">
+  <!-- Content Layer - All Editable Elements -->
+  <g id="Content">
     ${vectorLayers}
   </g>
 </svg>`;
   
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   
-  console.info('✅ Hybrid SVG Export:\n' +
-    '📦 Background Layer: Image with all effects\n' +
-    '✏️ Content Layer: Editable text and shapes\n' +
-    '💡 Open in Illustrator - both layers visible!');
+  console.info('SVG Export complete - Open in Illustrator/Inkscape for editing');
   
   return blob;
 }

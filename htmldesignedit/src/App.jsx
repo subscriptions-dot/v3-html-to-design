@@ -24,14 +24,16 @@ import "./styles.css";
 // Right Panel with Tabs
 function RightPanel() {
   const [activeTab, setActiveTab] = useState('properties');
+  const theme = useEditorStore((s) => s.theme);
+  const isDark = theme === 'dark';
 
   const tabStyle = (isActive) => ({
     flex: 1,
     padding: '10px',
-    backgroundColor: isActive ? '#252525' : 'transparent',
+    backgroundColor: isActive ? (isDark ? '#252525' : '#ffffff') : 'transparent',
     border: 'none',
-    borderBottom: isActive ? '2px solid #1a73e8' : '2px solid transparent',
-    color: isActive ? '#e8eaed' : '#9aa0a6',
+    borderBottom: isActive ? '2px solid #3b82f6' : '2px solid transparent',
+    color: isActive ? (isDark ? '#e8eaed' : '#1a1a1a') : (isDark ? '#9aa0a6' : '#666666'),
     cursor: 'pointer',
     fontSize: '9px',
     fontWeight: 600,
@@ -42,12 +44,12 @@ function RightPanel() {
   });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: '#252525' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: isDark ? '#252525' : '#ffffff' }}>
       {/* Tabs */}
       <div style={{ 
         display: 'flex', 
-        borderBottom: '1px solid #3a3a3a',
-        backgroundColor: '#2a2a2a'
+        borderBottom: `1px solid ${isDark ? '#3a3a3a' : '#d0d0d0'}`,
+        backgroundColor: isDark ? '#2a2a2a' : '#f0f0f0'
       }}>
         <button onClick={() => setActiveTab('properties')} style={tabStyle(activeTab === 'properties')}>
           Props
@@ -81,7 +83,13 @@ function RightPanel() {
 export default function App() {
   const stageRef = useRef(null);
   const pushHistory = useEditorStore((s) => s.pushHistory);
+  const theme = useEditorStore((s) => s.theme);
   const { addNodes, setPage, clear } = useEditorStore();
+
+  // Apply theme class to document
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
 
   // Wizard State for Drop
   const [wizOpen, setWizOpen] = useState(false);
