@@ -848,6 +848,16 @@ export async function importHtmlToNodes(html, options) {
   console.log(`🔵 Rasterizing ${elementsToRasterize.length} complex elements...`);
   for (const el of elementsToRasterize) {
     try {
+      // Get element's actual bounding rect for proper sizing
+      const elRect = el.getBoundingClientRect();
+      const elX = elRect.left - bounds.minX;
+      const elY = elRect.top - bounds.minY;
+      const elW = elRect.width;
+      const elH = elRect.height;
+      
+      // Skip elements with invalid dimensions
+      if (elW < 1 || elH < 1) continue;
+      
       // CRITICAL: If element has icons, hide them during rasterization
       const icons = el.querySelectorAll('i[class*="ri-"], svg');
       const iconStates = [];
@@ -868,8 +878,8 @@ export async function importHtmlToNodes(html, options) {
         await new Promise(r => setTimeout(r, 50));
       }
       
-      // Pass element directly for more reliable rasterization
-      const dataUrl = await rasterizeElement(doc, el, captureW, captureH);
+      // Pass element directly with its actual dimensions (not full artboard)
+      const dataUrl = await rasterizeElement(doc, el, elW, elH);
       
       // Restore icons immediately
       if (iconStates.length > 0) {
@@ -881,19 +891,25 @@ export async function importHtmlToNodes(html, options) {
       }
       
       if (dataUrl) {
+        // Clamp position and size to artboard bounds
+        let nodeX = Math.max(0, elX);
+        let nodeY = Math.max(0, elY);
+        let nodeW = Math.min(elW, pageW - nodeX);
+        let nodeH = Math.min(elH, pageH - nodeY);
+        
         bgRasterNodes.push({
           id: "raster-" + nanoid(6),
           type: "image",
           name: `Raster: ${el.tagName}.${el.className || 'element'}`,
-          x: 0, y: 0,
-          w: pageW, h: pageH,
+          x: nodeX, y: nodeY,
+          w: nodeW, h: nodeH,
           src: dataUrl,
           opacity: 1, rotation: 0,
           locked: true, visible: true,
           zIndex: -500
         });
         
-        console.log(`  ✅ Rasterized: ${el.tagName}.${el.className || '(no class)'}`);
+        console.log(`  ✅ Rasterized: ${el.tagName}.${el.className || '(no class)'} at (${nodeX.toFixed(0)},${nodeY.toFixed(0)}) ${nodeW.toFixed(0)}x${nodeH.toFixed(0)}`);
         
         // DON'T remove element if it contains icons - they need to be extracted separately
         if (icons.length === 0) {
