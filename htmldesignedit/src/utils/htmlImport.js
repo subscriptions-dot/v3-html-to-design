@@ -399,19 +399,10 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
     let w = r.width * scale;
     let h = r.height * scale;
     
-    // Check validity
+    // Check validity - ensure positive dimensions
     if (isNaN(x) || isNaN(y) || isNaN(w) || isNaN(h)) continue;
-    
-    // Clamp dimensions to prevent elements from exceeding artboard bounds
-    // This prevents filter padding (blur, shadow) from inflating element size
-    const maxW = page.width - Math.max(0, x);
-    const maxH = page.height - Math.max(0, y);
-    if (w > maxW && maxW > 0) w = maxW;
-    if (h > maxH && maxH > 0) h = maxH;
-    
-    // Clamp position to artboard bounds
-    if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
+    w = Math.max(1, w);
+    h = Math.max(1, h);
 
     let blurRadius = 0;
     if (cs.filter && cs.filter.includes("blur")) {
@@ -850,13 +841,12 @@ export async function importHtmlToNodes(html, options) {
     try {
       // Get element's actual bounding rect for proper sizing
       const elRect = el.getBoundingClientRect();
+      // Use element's natural position relative to artboard (allow negative for off-canvas elements)
       const elX = elRect.left - bounds.minX;
       const elY = elRect.top - bounds.minY;
-      const elW = elRect.width;
-      const elH = elRect.height;
-      
-      // Skip elements with invalid dimensions
-      if (elW < 1 || elH < 1) continue;
+      // Use element's natural size (don't clamp - allow blurred elements to extend)
+      const elW = Math.max(1, elRect.width);
+      const elH = Math.max(1, elRect.height);
       
       // CRITICAL: If element has icons, hide them during rasterization
       const icons = el.querySelectorAll('i[class*="ri-"], svg');
@@ -891,25 +881,21 @@ export async function importHtmlToNodes(html, options) {
       }
       
       if (dataUrl) {
-        // Clamp position and size to artboard bounds
-        let nodeX = Math.max(0, elX);
-        let nodeY = Math.max(0, elY);
-        let nodeW = Math.min(elW, pageW - nodeX);
-        let nodeH = Math.min(elH, pageH - nodeY);
-        
+        // Use natural position and size - don't clamp to artboard
+        // This preserves blurred elements that extend beyond artboard
         bgRasterNodes.push({
           id: "raster-" + nanoid(6),
           type: "image",
           name: `Raster: ${el.tagName}.${el.className || 'element'}`,
-          x: nodeX, y: nodeY,
-          w: nodeW, h: nodeH,
+          x: elX, y: elY,
+          w: elW, h: elH,
           src: dataUrl,
           opacity: 1, rotation: 0,
           locked: true, visible: true,
           zIndex: -500
         });
         
-        console.log(`  ✅ Rasterized: ${el.tagName}.${el.className || '(no class)'} at (${nodeX.toFixed(0)},${nodeY.toFixed(0)}) ${nodeW.toFixed(0)}x${nodeH.toFixed(0)}`);
+        console.log(`  ✅ Rasterized: ${el.tagName}.${el.className || '(no class)'} at (${elX.toFixed(0)},${elY.toFixed(0)}) ${elW.toFixed(0)}x${elH.toFixed(0)}`);
         
         // DON'T remove element if it contains icons - they need to be extracted separately
         if (icons.length === 0) {
