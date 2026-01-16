@@ -328,7 +328,7 @@ export default function App() {
             left={panelVisibility.layers ? (
             <div className="panel" style={{ height: "100%" }}>
                 <div className="panelTitle">LAYERS</div>
-                <LayerPanel />
+                <LayerPanel stageRef={stageRef} />
             </div>
             ) : null}
             center={

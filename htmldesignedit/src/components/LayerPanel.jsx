@@ -1,5 +1,88 @@
 import React, { useState, useRef, useEffect } from "react";
+import Konva from "konva";
 import { useEditorStore } from "../store/editorStore";
+
+// Export single layer as PNG
+const exportLayerAsPng = (nodeId, stageRef, nodeName = 'layer') => {
+  if (!stageRef?.current) {
+    console.warn('Stage ref not available for export');
+    return;
+  }
+  
+  const stage = stageRef.current;
+  const konvaNode = stage.findOne(`#node-${nodeId}`);
+  
+  if (!konvaNode) {
+    console.warn('Layer not found for export:', nodeId);
+    return;
+  }
+  
+  try {
+    // Get the node's local bounds (without stage transforms)
+    const selfRect = konvaNode.getSelfRect ? konvaNode.getSelfRect() : 
+                     { x: 0, y: 0, width: konvaNode.width() || 100, height: konvaNode.height() || 100 };
+    
+    // Get node's position in local coordinates
+    const nodeX = konvaNode.x() || 0;
+    const nodeY = konvaNode.y() || 0;
+    
+    // Clone the node
+    const clonedNode = konvaNode.clone();
+    
+    // Calculate proper dimensions from the clone
+    const cloneRect = clonedNode.getClientRect({ skipTransform: false, relativeTo: null });
+    const width = Math.max(cloneRect.width, 10);
+    const height = Math.max(cloneRect.height, 10);
+    
+    // Create a temporary container
+    const tempContainer = document.createElement('div');
+    tempContainer.style.position = 'absolute';
+    tempContainer.style.left = '-9999px';
+    tempContainer.style.top = '-9999px';
+    document.body.appendChild(tempContainer);
+    
+    // Create a temporary stage with exact dimensions
+    const tempStage = new Konva.Stage({
+      container: tempContainer,
+      width: Math.ceil(width) + 20,
+      height: Math.ceil(height) + 20
+    });
+    
+    const tempLayer = new Konva.Layer();
+    tempStage.add(tempLayer);
+    
+    // Position the cloned node to be centered in the temp stage
+    clonedNode.x(10 - cloneRect.x + nodeX);
+    clonedNode.y(10 - cloneRect.y + nodeY);
+    
+    tempLayer.add(clonedNode);
+    tempLayer.draw();
+    
+    // Export at 2x resolution for quality
+    const dataURL = tempStage.toDataURL({
+      mimeType: 'image/png',
+      quality: 1,
+      pixelRatio: 2
+    });
+    
+    // Clean up
+    tempStage.destroy();
+    document.body.removeChild(tempContainer);
+    
+    // Sanitize filename
+    const safeName = (nodeName || 'layer').replace(/[^a-zA-Z0-9-_]/g, '_');
+    
+    // Create download link
+    const link = document.createElement('a');
+    link.download = `${safeName}.png`;
+    link.href = dataURL;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } catch (error) {
+    console.error('Failed to export layer:', error);
+  }
+};
 
 // Blend modes supported by Konva
 const BLEND_MODES = [
@@ -30,7 +113,7 @@ const BLEND_MODE_LABELS = {
   'luminosity': 'Luminosity'
 };
 
-export default function LayerPanel() {
+export default function LayerPanel({ stageRef }) {
   const { 
     nodes, 
     selectedIds, 
@@ -425,6 +508,27 @@ export default function LayerPanel() {
                     {BLEND_MODE_LABELS[node.blendMode] || 'Normal'} • {Math.round((node.opacity ?? 1) * 100)}%
                   </div>
                 </div>
+
+                {/* Export Layer as PNG */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    exportLayerAsPng(node.id, stageRef, node.name || node.type);
+                  }}
+                  title="Export layer as PNG"
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: "#666",
+                    cursor: "pointer",
+                    fontSize: "14px",
+                    padding: 0,
+                    flexShrink: 0,
+                    marginRight: "4px"
+                  }}
+                >
+                  <i className="ri-download-2-line" style={{ fontSize: '14px' }} />
+                </button>
 
                 {/* Lock Toggle */}
                 <button
