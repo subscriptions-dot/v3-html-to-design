@@ -328,24 +328,29 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
   const srcW = Math.max(1, bounds.width || 1);
   const srcH = Math.max(1, bounds.height || 1);
 
+  // Use scale=1 and no offset to keep elements at their original positions
+  // The page dimensions should match the detected artboard to avoid sizing issues
   let scale = 1, ox = 0, oy = 0;
 
-  if (fitMode === "fit") {
+  // Only apply scaling if page dimensions differ significantly from source
+  // and user explicitly requested fit/fill mode
+  if (fitMode === "fit" && (Math.abs(page.width - srcW) > 1 || Math.abs(page.height - srcH) > 1)) {
     const sx = page.width / srcW;
     const sy = page.height / srcH;
     scale = Math.min(sx, sy) || 1;
     ox = (page.width - srcW * scale) / 2;
     oy = (page.height - srcH * scale) / 2;
-  } else if (fitMode === "fill") {
+  } else if (fitMode === "fill" && (Math.abs(page.width - srcW) > 1 || Math.abs(page.height - srcH) > 1)) {
     const sx = page.width / srcW;
     const sy = page.height / srcH;
     scale = Math.max(sx, sy) || 1;
     ox = (page.width - srcW * scale) / 2;
     oy = (page.height - srcH * scale) / 2;
   } else {
+    // Default: no scaling, no offset - use original dimensions
     scale = 1;
-    ox = (page.width - srcW) / 2;
-    oy = (page.height - srcH) / 2;
+    ox = 0;
+    oy = 0;
   }
   
   // Ensure valid numbers
@@ -389,13 +394,24 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
     const cs = win.getComputedStyle(el);
     const tag = el.tagName;
 
-    const x = ox + (r.left - bounds.minX) * scale;
-    const y = oy + (r.top - bounds.minY) * scale;
-    const w = r.width * scale;
-    const h = r.height * scale;
+    let x = ox + (r.left - bounds.minX) * scale;
+    let y = oy + (r.top - bounds.minY) * scale;
+    let w = r.width * scale;
+    let h = r.height * scale;
     
     // Check validity
     if (isNaN(x) || isNaN(y) || isNaN(w) || isNaN(h)) continue;
+    
+    // Clamp dimensions to prevent elements from exceeding artboard bounds
+    // This prevents filter padding (blur, shadow) from inflating element size
+    const maxW = page.width - Math.max(0, x);
+    const maxH = page.height - Math.max(0, y);
+    if (w > maxW && maxW > 0) w = maxW;
+    if (h > maxH && maxH > 0) h = maxH;
+    
+    // Clamp position to artboard bounds
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
 
     let blurRadius = 0;
     if (cs.filter && cs.filter.includes("blur")) {
