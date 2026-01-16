@@ -1475,7 +1475,16 @@ export default function CanvasStage({ stageRef }) {
         globalCompositeOperation: n.blendMode || 'source-over',
         filters: filterList,
         ...filterConfig,
-        ...effectProps,
+        // Apply stroke directly to text
+        stroke: effectProps.stroke,
+        strokeWidth: effectProps.strokeWidth,
+        // Apply shadow directly to text (Konva supports this)
+        shadowColor: effectProps.shadowColor,
+        shadowBlur: effectProps.shadowBlur,
+        shadowOffsetX: effectProps.shadowOffsetX,
+        shadowOffsetY: effectProps.shadowOffsetY,
+        shadowOpacity: effectProps.shadowOpacity,
+        shadowEnabled: !!effectProps.shadowColor,
       };
       
       if (n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops) {
