@@ -1,5 +1,71 @@
 import { jsPDF } from "jspdf";
 
+/**
+ * Parse any CSS color (hex, rgb, rgba, named, transparent) to SVG-compatible format
+ * Returns { fill: "#rrggbb" or "none", opacity: 0-1 }
+ */
+function parseColorToSVG(color) {
+  if (!color || color === 'transparent' || color === 'none') {
+    return { fill: 'none', opacity: 1 };
+  }
+  
+  // Handle rgba(r, g, b, a) format
+  const rgbaMatch = color.match(/rgba?\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/i);
+  if (rgbaMatch) {
+    const r = parseInt(rgbaMatch[1], 10);
+    const g = parseInt(rgbaMatch[2], 10);
+    const b = parseInt(rgbaMatch[3], 10);
+    const a = rgbaMatch[4] !== undefined ? parseFloat(rgbaMatch[4]) : 1;
+    
+    // If alpha is 0, treat as transparent
+    if (a === 0) {
+      return { fill: 'none', opacity: 1 };
+    }
+    
+    const hex = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+    return { fill: hex, opacity: a };
+  }
+  
+  // Handle hsla format
+  const hslaMatch = color.match(/hsla?\s*\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%\s*(?:,\s*([\d.]+))?\s*\)/i);
+  if (hslaMatch) {
+    const h = parseFloat(hslaMatch[1]) / 360;
+    const s = parseFloat(hslaMatch[2]) / 100;
+    const l = parseFloat(hslaMatch[3]) / 100;
+    const a = hslaMatch[4] !== undefined ? parseFloat(hslaMatch[4]) : 1;
+    
+    if (a === 0) {
+      return { fill: 'none', opacity: 1 };
+    }
+    
+    // HSL to RGB conversion
+    let r, g, b;
+    if (s === 0) {
+      r = g = b = l;
+    } else {
+      const hue2rgb = (p, q, t) => {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1/6) return p + (q - p) * 6 * t;
+        if (t < 1/2) return q;
+        if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+        return p;
+      };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      r = hue2rgb(p, q, h + 1/3);
+      g = hue2rgb(p, q, h);
+      b = hue2rgb(p, q, h - 1/3);
+    }
+    
+    const hex = `#${Math.round(r * 255).toString(16).padStart(2, '0')}${Math.round(g * 255).toString(16).padStart(2, '0')}${Math.round(b * 255).toString(16).padStart(2, '0')}`;
+    return { fill: hex, opacity: a };
+  }
+  
+  // Already hex or named color - return as-is
+  return { fill: color, opacity: 1 };
+}
+
 export async function exportStageAsBlob(stage, { format = "png", pixelRatio = 2, bg = null } = {}) {
   if (!stage) throw new Error("Stage not ready");
 
@@ -36,32 +102,62 @@ export async function exportNodeAsBlob(node, { pixelRatio = 2 } = {}) {
 }
 
 /**
- * Build transform attribute for a node based on its type and properties
+ * Build SVG transform attribute matching Konva's exact transform order:
+ * translate(x,y) → rotate(deg) → skew → scale → translate(-offsetX, -offsetY)
+ * 
+ * Konva rotates around (0,0) in local space by default. The offset property
+ * moves the origin point for rotation/scale. This function replicates that
+ * exact behavior for SVG export.
  */
 function buildTransform(node) {
   const transforms = [];
   const x = node.x || 0;
   const y = node.y || 0;
   const rotation = node.rotation || 0;
+  const scaleX = node.scaleX ?? 1;
+  const scaleY = node.scaleY ?? 1;
+  const offsetX = node.offsetX || 0;
+  const offsetY = node.offsetY || 0;
+  const skewX = node.skewX || 0;
+  const skewY = node.skewY || 0;
   
-  // Translate to position
+  // Check if we need any transform at all
+  const hasTransform = x !== 0 || y !== 0 || rotation !== 0 || 
+                       scaleX !== 1 || scaleY !== 1 || 
+                       offsetX !== 0 || offsetY !== 0 ||
+                       skewX !== 0 || skewY !== 0;
+  
+  if (!hasTransform) return '';
+  
+  // Konva transform order: translate → rotate → skew → scale → translate(-offset)
+  
+  // Step 1: Translate to position
   if (x !== 0 || y !== 0) {
     transforms.push(`translate(${x}, ${y})`);
   }
   
-  // Rotate around appropriate center based on node type
-  if (rotation) {
-    let cx = 0, cy = 0;
-    
-    if (node.type === 'rect' || node.type === 'image' || node.type === 'group') {
-      // Rectangles/images rotate around their center
-      cx = (node.w || 0) / 2;
-      cy = (node.h || 0) / 2;
-    }
-    // For circle, polygon, star - they're centered at origin, so rotate around 0,0
-    // Text rotates around its anchor point (0,0 in local coords)
-    
-    transforms.push(`rotate(${rotation}, ${cx}, ${cy})`);
+  // Step 2: Rotate around origin (0,0 in local space)
+  // Konva always rotates around the offset point, which is at local (0,0)
+  if (rotation !== 0) {
+    transforms.push(`rotate(${rotation})`);
+  }
+  
+  // Step 3: Apply skew if present
+  if (skewX !== 0) {
+    transforms.push(`skewX(${skewX})`);
+  }
+  if (skewY !== 0) {
+    transforms.push(`skewY(${skewY})`);
+  }
+  
+  // Step 4: Apply scale
+  if (scaleX !== 1 || scaleY !== 1) {
+    transforms.push(`scale(${scaleX}, ${scaleY})`);
+  }
+  
+  // Step 5: Apply offset (moves content relative to the transform origin)
+  if (offsetX !== 0 || offsetY !== 0) {
+    transforms.push(`translate(${-offsetX}, ${-offsetY})`);
   }
   
   return transforms.length > 0 ? `transform="${transforms.join(' ')}"` : '';
@@ -85,29 +181,32 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
   const transform = buildTransform(node);
   
   if (node.type === 'rect') {
-    const fill = node.fill || '#000000';
-    const stroke = node.stroke || 'none';
+    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill);
+    const { fill: stroke } = parseColorToSVG(node.stroke);
     const strokeWidth = node.strokeWidth || 0;
     const radius = node.radius || 0;
+    const finalOpacity = opacity * fillOpacity;
     
     // For rects, use 0,0 position since transform handles translation
     return `<rect id="${layerId}" data-name="${layerName}" x="0" y="0" width="${node.w}" height="${node.h}" 
             fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" 
-            rx="${radius}" ry="${radius}" opacity="${opacity}" 
+            rx="${radius}" ry="${radius}" opacity="${finalOpacity}" 
             ${transform}/>`;
   }
   
   if (node.type === 'circle') {
-    const fill = node.fill || '#000000';
+    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill);
+    const finalOpacity = opacity * fillOpacity;
     
     // Circle positioned at origin, transform handles translation
     return `<circle id="${layerId}" data-name="${layerName}" cx="0" cy="0" r="${node.radius}" 
-            fill="${fill}" opacity="${opacity}"
+            fill="${fill}" opacity="${finalOpacity}"
             ${transform}/>`;
   }
   
   if (node.type === 'text') {
-    const fill = node.fill || '#000000';
+    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill || '#000000');
+    const textOpacity = opacity * fillOpacity;
     const fontSize = node.fontSize || 16;
     // Use a clean font family name for Illustrator
     let fontFamily = node.fontFamily || 'Arial';
@@ -125,7 +224,6 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
     const lineHeightMultiplier = node.lineHeight && node.lineHeight > 0 ? node.lineHeight : 1.2;
     const lineHeightPx = fontSize * lineHeightMultiplier;
     const align = node.align || 'left';
-    const rotation = node.rotation || 0;
     
     // Text anchor for alignment
     const textAnchor = align === 'center' ? 'middle' : (align === 'right' ? 'end' : 'start');
@@ -139,29 +237,22 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
       return `<tspan x="0" y="${lineY}">${line || ' '}</tspan>`;
     }).join('');
     
-    // Build transform for position and rotation
-    const transforms = [];
-    if (x !== 0 || y !== 0) {
-      transforms.push(`translate(${x}, ${y})`);
-    }
-    if (rotation) {
-      // Rotate around text origin
-      transforms.push(`rotate(${rotation})`);
-    }
-    const textTransform = transforms.length > 0 ? `transform="${transforms.join(' ')}"` : '';
+    // Use shared buildTransform to handle position, rotation, scale, and offset
+    const textTransform = buildTransform(node);
     
     return `<text id="${layerId}" data-name="${layerName}" 
             font-family="${fontFamily}" font-size="${fontSize}" font-weight="${fontWeight}" font-style="${fontStyle}"
-            fill="${fill}" opacity="${opacity}" text-anchor="${textAnchor}"
+            fill="${fill}" opacity="${textOpacity}" text-anchor="${textAnchor}"
             ${textTransform}>${tspans}</text>`;
   }
   
   if (node.type === 'polygon') {
-    const fill = node.fill || '#000000';
-    const stroke = node.stroke || 'none';
+    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill);
+    const { fill: stroke } = parseColorToSVG(node.stroke);
     const strokeWidth = node.strokeWidth || 0;
     const sides = node.sides || 6;
     const radius = node.radius || 50;
+    const finalOpacity = opacity * fillOpacity;
     
     // Generate polygon points centered at origin
     const points = [];
@@ -171,17 +262,18 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
     }
     
     return `<polygon id="${layerId}" data-name="${layerName}" points="${points.join(' ')}" 
-            fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}"
+            fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${finalOpacity}"
             ${transform}/>`;
   }
   
   if (node.type === 'star') {
-    const fill = node.fill || '#000000';
-    const stroke = node.stroke || 'none';
+    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill);
+    const { fill: stroke } = parseColorToSVG(node.stroke);
     const strokeWidth = node.strokeWidth || 0;
     const numPoints = node.numPoints || 5;
     const outerRadius = node.outerRadius || 50;
     const innerRadius = node.innerRadius || 25;
+    const finalOpacity = opacity * fillOpacity;
     
     // Generate star points centered at origin
     const points = [];
@@ -192,12 +284,12 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
     }
     
     return `<polygon id="${layerId}" data-name="${layerName}" points="${points.join(' ')}" 
-            fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}"
+            fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${finalOpacity}"
             ${transform}/>`;
   }
   
   if (node.type === 'line' || node.type === 'arrow') {
-    const stroke = node.stroke || '#000000';
+    const { fill: stroke } = parseColorToSVG(node.stroke || '#000000');
     const strokeWidth = node.strokeWidth || 2;
     const pts = node.points || [0, 0, 100, 100];
     // Path data relative to node position, transform handles translation
@@ -222,13 +314,14 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
   }
   
   if (node.type === 'path' && node.pathData) {
-    const fill = node.fill || 'none';
-    const stroke = node.stroke || '#000000';
+    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill || 'none');
+    const { fill: stroke } = parseColorToSVG(node.stroke || '#000000');
     const strokeWidth = node.strokeWidth || 1;
+    const finalOpacity = opacity * fillOpacity;
     
     return `<path id="${layerId}" data-name="${layerName}" d="${node.pathData}" 
             fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"
-            opacity="${opacity}" ${transform}/>`;
+            opacity="${finalOpacity}" ${transform}/>`;
   }
   
   if (node.type === 'group') {
@@ -245,9 +338,10 @@ function nodeToSVG(node, nodes, usedFonts = new Set()) {
   
   // Unknown type - try to render as rect if dimensions available
   if (node.w && node.h) {
-    const fill = node.fill || '#cccccc';
+    const { fill, opacity: fillOpacity } = parseColorToSVG(node.fill || '#cccccc');
+    const finalOpacity = opacity * fillOpacity;
     return `<rect id="${layerId}" data-name="${layerName}" x="0" y="0" width="${node.w}" height="${node.h}" 
-            fill="${fill}" opacity="${opacity}" ${transform}/>`;
+            fill="${fill}" opacity="${finalOpacity}" ${transform}/>`;
   }
   
   return '';
