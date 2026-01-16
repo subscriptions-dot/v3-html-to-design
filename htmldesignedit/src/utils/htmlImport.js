@@ -260,15 +260,32 @@ function detectArtboard(doc, win) {
   }
   
   // Priority 3: Check for a main wrapper/container with explicit dimensions
-  const wrappers = doc.querySelectorAll('.wrapper, .container, .artboard, .canvas, [class*="post"], [class*="card"]');
+  // Common container class names used in design tools and HTML exports
+  const wrapperSelectors = [
+    '.poster', '.artboard', '.canvas', '.frame', '.page',
+    '.wrapper', '.container', '.main', '.content',
+    '[class*="poster"]', '[class*="artboard"]', '[class*="frame"]',
+    // Also check first direct child of body with explicit dimensions
+    'body > div'
+  ];
+  
+  const wrappers = doc.querySelectorAll(wrapperSelectors.join(', '));
   for (const wrapper of wrappers) {
     const wStyle = win.getComputedStyle(wrapper);
     const wWidth = parseFloat(wStyle.width);
     const wHeight = parseFloat(wStyle.height);
-    if (wWidth > 100 && wHeight > 100 && 
+    // Must have reasonable dimensions (at least 200x200) and be explicit pixels
+    if (wWidth >= 200 && wHeight >= 200 && 
         !wStyle.width.includes('%') && !wStyle.height.includes('%')) {
-      console.log(`🎯 Using wrapper dimensions: ${wWidth}x${wHeight}`);
-      return { width: Math.round(wWidth), height: Math.round(wHeight), minX: 0, minY: 0 };
+      // Get the wrapper's position in the viewport (important when centered via flexbox)
+      const wRect = wrapper.getBoundingClientRect();
+      console.log(`🎯 Using wrapper '${wrapper.className || wrapper.tagName}' dimensions: ${wWidth}x${wHeight} at (${wRect.left}, ${wRect.top})`);
+      return { 
+        width: Math.round(wWidth), 
+        height: Math.round(wHeight), 
+        minX: wRect.left, 
+        minY: wRect.top 
+      };
     }
   }
 
