@@ -1,25 +1,69 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useEditorStore } from '../store/editorStore';
+import WebFont from 'webfontloader';
 
-const FONTS = [
+const SYSTEM_FONTS = [
   'Arial', 'Helvetica', 'Times New Roman', 'Georgia', 'Courier New',
-  'Verdana', 'Trebuchet MS', 'Impact', 'Comic Sans MS', 'Palatino',
-  'Garamond', 'Bookman', 'Tahoma', 'Open Sans', 'Roboto', 'Lato',
-  'Montserrat', 'Poppins', 'Inter', 'Playfair Display'
+  'Verdana', 'Trebuchet MS', 'Impact', 'Comic Sans MS', 'Palatino'
 ];
+
+const GOOGLE_FONTS = [
+  'Open Sans', 'Roboto', 'Lato', 'Montserrat', 'Poppins', 'Inter', 
+  'Playfair Display', 'Oswald', 'Raleway', 'Merriweather', 'Ubuntu',
+  'Nunito', 'Rubik', 'Work Sans', 'Quicksand', 'Fira Sans',
+  'Josefin Sans', 'Bebas Neue', 'Anton', 'Lobster', 'Pacifico',
+  'Dancing Script', 'Comfortaa', 'Righteous', 'Bangers', 'Abril Fatface',
+  'Shadows Into Light', 'Indie Flower', 'Caveat', 'Great Vibes',
+  'Cinzel', 'Cormorant Garamond', 'Libre Baskerville', 'EB Garamond',
+  'Source Sans Pro', 'Source Serif Pro', 'PT Sans', 'PT Serif',
+  'Noto Sans', 'Noto Serif', 'Karla', 'Cabin', 'Archivo', 'DM Sans'
+];
+
+const ALL_FONTS = [...SYSTEM_FONTS, ...GOOGLE_FONTS];
 
 const FONT_SIZES = [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72, 96, 128];
 
+const loadedFonts = new Set(SYSTEM_FONTS);
+
 export default function TextFormattingPanel() {
   const { nodes, selectedIds, updateNode } = useEditorStore();
+  const theme = useEditorStore((s) => s.theme);
+  const isDark = theme === 'dark';
   const selectedNode = selectedIds.length === 1 ? nodes.find(n => n.id === selectedIds[0]) : null;
+  const [fontSearch, setFontSearch] = useState('');
+  const [loadingFont, setLoadingFont] = useState(null);
+
+  const loadGoogleFont = (fontName) => {
+    if (loadedFonts.has(fontName)) return;
+    if (SYSTEM_FONTS.includes(fontName)) return;
+    
+    setLoadingFont(fontName);
+    WebFont.load({
+      google: {
+        families: [fontName + ':400,700,400italic,700italic']
+      },
+      active: () => {
+        loadedFonts.add(fontName);
+        setLoadingFont(null);
+      },
+      inactive: () => {
+        setLoadingFont(null);
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (selectedNode?.fontFamily && !loadedFonts.has(selectedNode.fontFamily)) {
+      loadGoogleFont(selectedNode.fontFamily);
+    }
+  }, [selectedNode?.fontFamily]);
 
   if (!selectedNode || selectedNode.type !== 'text') {
     return (
       <div style={{
         padding: '20px',
         textAlign: 'center',
-        color: '#9aa0a6',
+        color: isDark ? '#9aa0a6' : '#666666',
         fontFamily: '"Open Sans", sans-serif',
         fontSize: '12px'
       }}>
@@ -31,6 +75,15 @@ export default function TextFormattingPanel() {
   const updateText = (props) => {
     updateNode(selectedNode.id, props, { withHistory: true });
   };
+
+  const handleFontChange = (fontName) => {
+    loadGoogleFont(fontName);
+    updateText({ fontFamily: fontName });
+  };
+
+  const filteredFonts = fontSearch
+    ? ALL_FONTS.filter(f => f.toLowerCase().includes(fontSearch.toLowerCase()))
+    : ALL_FONTS;
 
   const fontSize = selectedNode.fontSize || 16;
   const fontFamily = selectedNode.fontFamily || 'Arial';
@@ -56,48 +109,67 @@ export default function TextFormattingPanel() {
       display: 'flex',
       flexDirection: 'column',
       height: '100%',
-      backgroundColor: '#252525',
+      backgroundColor: isDark ? '#252525' : '#ffffff',
       fontFamily: '"Open Sans", sans-serif',
       overflow: 'hidden'
     }}>
       {/* Header */}
       <div style={{
         padding: '10px 12px',
-        borderBottom: '1px solid #3a3a3a',
+        borderBottom: `1px solid ${isDark ? '#3a3a3a' : '#d0d0d0'}`,
         fontWeight: 600,
         fontSize: 11,
         letterSpacing: 0.5,
         textTransform: 'uppercase',
-        color: '#9aa0a6'
+        color: isDark ? '#9aa0a6' : '#666666'
       }}>
-        TEXT FORMATTING
+        TEXT FORMATTING {loadingFont && <span style={{ color: '#3b82f6', marginLeft: 8 }}>Loading {loadingFont}...</span>}
       </div>
 
       {/* Content */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
         
-        {/* Font Family */}
+        {/* Font Family with Search */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 11, color: '#9aa0a6', marginBottom: 6 }}>Font Family</div>
-          <select
-            value={fontFamily}
-            onChange={(e) => updateText({ fontFamily: e.target.value })}
+          <div style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666', marginBottom: 6 }}>
+            Font Family (Google Fonts)
+          </div>
+          <input
+            type="text"
+            placeholder="Search fonts..."
+            value={fontSearch}
+            onChange={(e) => setFontSearch(e.target.value)}
             style={{
               width: '100%',
               padding: '8px',
-              backgroundColor: '#3a3a3a',
-              border: '1px solid #4a4a4a',
+              marginBottom: 6,
+              backgroundColor: isDark ? '#3a3a3a' : '#f5f5f5',
+              border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
               borderRadius: '4px',
-              color: '#e8eaed',
+              color: isDark ? '#e8eaed' : '#1a1a1a',
+              fontSize: '12px',
+              outline: 'none'
+            }}
+          />
+          <select
+            value={fontFamily}
+            onChange={(e) => handleFontChange(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '8px',
+              backgroundColor: isDark ? '#3a3a3a' : '#f5f5f5',
+              border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
+              borderRadius: '4px',
+              color: isDark ? '#e8eaed' : '#1a1a1a',
               fontSize: '12px',
               cursor: 'pointer',
               outline: 'none',
-              fontFamily: '"Open Sans", sans-serif'
+              fontFamily: fontFamily
             }}
           >
-            {FONTS.map(font => (
-              <option key={font} value={font} style={{ fontFamily: font }}>
-                {font}
+            {filteredFonts.map(font => (
+              <option key={font} value={font} style={{ fontFamily: loadedFonts.has(font) ? font : 'inherit' }}>
+                {GOOGLE_FONTS.includes(font) ? `${font} (Google)` : font}
               </option>
             ))}
           </select>
@@ -105,7 +177,7 @@ export default function TextFormattingPanel() {
 
         {/* Font Size */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 11, color: '#9aa0a6', marginBottom: 6 }}>Font Size</div>
+          <div style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666', marginBottom: 6 }}>Font Size</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <select
               value={fontSize}
@@ -113,10 +185,10 @@ export default function TextFormattingPanel() {
               style={{
                 flex: 1,
                 padding: '8px',
-                backgroundColor: '#3a3a3a',
-                border: '1px solid #4a4a4a',
+                backgroundColor: isDark ? '#3a3a3a' : '#f5f5f5',
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
                 borderRadius: '4px',
-                color: '#e8eaed',
+                color: isDark ? '#e8eaed' : '#1a1a1a',
                 fontSize: '12px',
                 cursor: 'pointer',
                 outline: 'none'
@@ -133,10 +205,10 @@ export default function TextFormattingPanel() {
               style={{
                 width: '70px',
                 padding: '8px',
-                backgroundColor: '#3a3a3a',
-                border: '1px solid #4a4a4a',
+                backgroundColor: isDark ? '#3a3a3a' : '#f5f5f5',
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
                 borderRadius: '4px',
-                color: '#e8eaed',
+                color: isDark ? '#e8eaed' : '#1a1a1a',
                 fontSize: '12px',
                 outline: 'none'
               }}
@@ -146,17 +218,17 @@ export default function TextFormattingPanel() {
 
         {/* Text Style (Bold/Italic) */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 11, color: '#9aa0a6', marginBottom: 6 }}>Text Style</div>
+          <div style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666', marginBottom: 6 }}>Text Style</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               onClick={toggleBold}
               style={{
                 flex: 1,
                 padding: '8px',
-                backgroundColor: isBold ? '#1a73e8' : '#3a3a3a',
-                border: '1px solid #4a4a4a',
+                backgroundColor: isBold ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f5f5f5'),
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
                 borderRadius: '4px',
-                color: '#e8eaed',
+                color: isBold ? '#ffffff' : (isDark ? '#e8eaed' : '#1a1a1a'),
                 fontSize: '14px',
                 fontWeight: 'bold',
                 cursor: 'pointer',
@@ -170,10 +242,10 @@ export default function TextFormattingPanel() {
               style={{
                 flex: 1,
                 padding: '8px',
-                backgroundColor: isItalic ? '#1a73e8' : '#3a3a3a',
-                border: '1px solid #4a4a4a',
+                backgroundColor: isItalic ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f5f5f5'),
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
                 borderRadius: '4px',
-                color: '#e8eaed',
+                color: isItalic ? '#ffffff' : (isDark ? '#e8eaed' : '#1a1a1a'),
                 fontSize: '14px',
                 fontStyle: 'italic',
                 cursor: 'pointer',
@@ -187,17 +259,17 @@ export default function TextFormattingPanel() {
 
         {/* Text Alignment */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 11, color: '#9aa0a6', marginBottom: 6 }}>Text Alignment</div>
+          <div style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666', marginBottom: 6 }}>Text Alignment</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               onClick={() => updateText({ align: 'left' })}
               style={{
                 flex: 1,
                 padding: '8px',
-                backgroundColor: align === 'left' ? '#1a73e8' : '#3a3a3a',
-                border: '1px solid #4a4a4a',
+                backgroundColor: align === 'left' ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f5f5f5'),
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
                 borderRadius: '4px',
-                color: '#e8eaed',
+                color: align === 'left' ? '#ffffff' : (isDark ? '#e8eaed' : '#1a1a1a'),
                 fontSize: '12px',
                 cursor: 'pointer',
                 transition: 'background 0.2s',
@@ -218,10 +290,10 @@ export default function TextFormattingPanel() {
               style={{
                 flex: 1,
                 padding: '8px',
-                backgroundColor: align === 'center' ? '#1a73e8' : '#3a3a3a',
-                border: '1px solid #4a4a4a',
+                backgroundColor: align === 'center' ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f5f5f5'),
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
                 borderRadius: '4px',
-                color: '#e8eaed',
+                color: align === 'center' ? '#ffffff' : (isDark ? '#e8eaed' : '#1a1a1a'),
                 fontSize: '12px',
                 cursor: 'pointer',
                 transition: 'background 0.2s',
@@ -242,10 +314,10 @@ export default function TextFormattingPanel() {
               style={{
                 flex: 1,
                 padding: '8px',
-                backgroundColor: align === 'right' ? '#1a73e8' : '#3a3a3a',
-                border: '1px solid #4a4a4a',
+                backgroundColor: align === 'right' ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f5f5f5'),
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
                 borderRadius: '4px',
-                color: '#e8eaed',
+                color: align === 'right' ? '#ffffff' : (isDark ? '#e8eaed' : '#1a1a1a'),
                 fontSize: '12px',
                 cursor: 'pointer',
                 transition: 'background 0.2s',
@@ -267,8 +339,8 @@ export default function TextFormattingPanel() {
         {/* Letter Spacing */}
         <div style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-            <span style={{ fontSize: 11, color: '#9aa0a6' }}>Letter Spacing</span>
-            <span style={{ fontSize: 11, color: '#1a73e8' }}>
+            <span style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666' }}>Letter Spacing</span>
+            <span style={{ fontSize: 11, color: '#3b82f6' }}>
               {(selectedNode.letterSpacing || 0).toFixed(1)}px
             </span>
           </div>
@@ -289,8 +361,8 @@ export default function TextFormattingPanel() {
         {/* Line Height */}
         <div style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-            <span style={{ fontSize: 11, color: '#9aa0a6' }}>Line Height</span>
-            <span style={{ fontSize: 11, color: '#1a73e8' }}>
+            <span style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666' }}>Line Height</span>
+            <span style={{ fontSize: 11, color: '#3b82f6' }}>
               {(selectedNode.lineHeight || 1.2).toFixed(2)}
             </span>
           </div>
@@ -310,7 +382,7 @@ export default function TextFormattingPanel() {
 
         {/* Text Color */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 11, color: '#9aa0a6', marginBottom: 6 }}>Text Color</div>
+          <div style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666', marginBottom: 6 }}>Text Color</div>
           <input
             type="color"
             value={selectedNode.fill || '#000000'}
@@ -319,16 +391,16 @@ export default function TextFormattingPanel() {
               width: '100%',
               height: 40,
               cursor: 'pointer',
-              border: '1px solid #4a4a4a',
+              border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
               borderRadius: 4,
-              backgroundColor: '#3a3a3a'
+              backgroundColor: isDark ? '#3a3a3a' : '#f5f5f5'
             }}
           />
         </div>
 
         {/* Edit Text Content */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 11, color: '#9aa0a6', marginBottom: 6 }}>Text Content</div>
+          <div style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666', marginBottom: 6 }}>Text Content</div>
           <textarea
             value={selectedNode.text || ''}
             onChange={(e) => updateText({ text: e.target.value })}
@@ -336,10 +408,10 @@ export default function TextFormattingPanel() {
               width: '100%',
               minHeight: '80px',
               padding: '8px',
-              backgroundColor: '#3a3a3a',
-              border: '1px solid #4a4a4a',
+              backgroundColor: isDark ? '#3a3a3a' : '#f5f5f5',
+              border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
               borderRadius: '4px',
-              color: '#e8eaed',
+              color: isDark ? '#e8eaed' : '#1a1a1a',
               fontSize: '12px',
               fontFamily: fontFamily,
               resize: 'vertical',

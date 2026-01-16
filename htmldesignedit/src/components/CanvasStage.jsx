@@ -330,6 +330,50 @@ export default function CanvasStage({ stageRef }) {
 
   const selectedNode = useMemo(() => selectedIds.length === 1 ? nodes.find((n) => n.id === selectedIds[0]) : null, [nodes, selectedIds]);
 
+  // Inline Text Editing State
+  const [editingTextId, setEditingTextId] = useState(null);
+  const [editingTextValue, setEditingTextValue] = useState('');
+  const [originalTextValue, setOriginalTextValue] = useState('');
+  const textInputRef = useRef(null);
+  const isCancellingRef = useRef(false);
+
+  // Handle double-click on text to edit
+  const handleTextDblClick = (node) => {
+    setEditingTextId(node.id);
+    setEditingTextValue(node.text || '');
+    setOriginalTextValue(node.text || '');
+  };
+
+  // Save edited text
+  const handleTextEditSave = () => {
+    if (isCancellingRef.current) {
+      isCancellingRef.current = false;
+      return;
+    }
+    if (editingTextId && editingTextValue !== originalTextValue) {
+      updateNode(editingTextId, { text: editingTextValue }, { withHistory: true });
+    }
+    setEditingTextId(null);
+    setEditingTextValue('');
+    setOriginalTextValue('');
+  };
+
+  // Cancel text editing - restore original text
+  const handleTextEditCancel = () => {
+    isCancellingRef.current = true;
+    setEditingTextId(null);
+    setEditingTextValue('');
+    setOriginalTextValue('');
+  };
+
+  // Focus text input when editing starts
+  useEffect(() => {
+    if (editingTextId && textInputRef.current) {
+      textInputRef.current.focus();
+      textInputRef.current.select();
+    }
+  }, [editingTextId]);
+
   // Crop State
   const [cropRect, setCropRect] = useState(null); // { x, y, width, height } relative to image content
 
@@ -639,6 +683,7 @@ export default function CanvasStage({ stageRef }) {
     if (activeTool === 'text') {
       const textTool = textToolRef.current;
       const visibleLayers = nodes.filter(n => n.visible && !n.locked);
+      const { addNodes: addNodesAction, setSelected: setSelectedAction, pushHistory: pushHistoryAction, activeColor: currentColor } = useEditorStore.getState();
       
       const result = textTool.handleMouseDown(
         ptr.x,
@@ -656,19 +701,30 @@ export default function CanvasStage({ stageRef }) {
             fontSize: 20,
             width: 200,
             fontFamily: 'Inter',
-            fill: activeColor || '#000000',
+            fill: currentColor || '#000000',
             visible: true,
             locked: false,
             opacity: 1
           };
-          addNodes([newTextLayer]);
-          setSelected(newId);
-          pushHistory();
+          addNodesAction([newTextLayer]);
+          setSelectedAction(newId);
+          pushHistoryAction();
+          
+          // Trigger inline editing for the new text
+          setEditingTextId(newId);
+          setEditingTextValue('Type Here');
+          
           return newTextLayer;
         },
         // Select layer callback
         (layerId) => {
-          setSelected(layerId);
+          setSelectedAction(layerId);
+          // When clicking existing text, enter edit mode
+          const textNode = nodes.find(n => n.id === layerId);
+          if (textNode) {
+            setEditingTextId(layerId);
+            setEditingTextValue(textNode.text || '');
+          }
         }
       );
       
@@ -1260,13 +1316,20 @@ export default function CanvasStage({ stageRef }) {
           shapeProps={{
             width: n.w,
             height: n.h,
-            fill: n.fill,
+            fill: n.fillRadialGradientColorStops || n.fillLinearGradientColorStops ? undefined : n.fill,
             cornerRadius: n.radius || 0,
             globalCompositeOperation: n.blendMode || 'source-over',
             ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops ? {
               fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
               fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
               fillLinearGradientColorStops: n.fillLinearGradientColorStops,
+            } : {}),
+            ...(n.fillRadialGradientStartPoint && n.fillRadialGradientColorStops ? {
+              fillRadialGradientStartPoint: n.fillRadialGradientStartPoint,
+              fillRadialGradientEndPoint: n.fillRadialGradientEndPoint,
+              fillRadialGradientStartRadius: n.fillRadialGradientStartRadius || 0,
+              fillRadialGradientEndRadius: n.fillRadialGradientEndRadius,
+              fillRadialGradientColorStops: n.fillRadialGradientColorStops,
             } : {})
           }}
           onSelect={(e) => selectIfAllowed(n, e)}
@@ -1286,26 +1349,27 @@ export default function CanvasStage({ stageRef }) {
         id: `node-${n.id}`,
         x: n.x,
         y: n.y,
-        text: n.text,
+        text: editingTextId === n.id ? '' : n.text,
         fontSize: n.fontSize,
         fontFamily: n.fontFamily,
         width: n.width,
-        opacity: n.opacity ?? 1,
+        opacity: editingTextId === n.id ? 0 : (n.opacity ?? 1),
         rotation: n.rotation || 0,
         align: n.align,
         letterSpacing: n.letterSpacing,
         lineHeight: n.lineHeight,
         fontStyle: n.fontStyle,
-        draggable: isDraggable,
+        draggable: isDraggable && editingTextId !== n.id,
         onClick: (e) => selectIfAllowed(n, e),
         onTap: (e) => selectIfAllowed(n, e),
+        onDblClick: () => handleTextDblClick(n),
+        onDblTap: () => handleTextDblClick(n),
         onDragEnd: (e) => onDragEnd(n.id, e),
         onTransformEnd: (e) => onTransformEnd(n.id, e, "text"),
         globalCompositeOperation: n.blendMode || 'source-over',
         filters: filterList,
         ...filterConfig,
         ...effectProps,
-        // Text editing is handled via the Inspector panel
       };
       
       if (n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops) {
@@ -1327,12 +1391,19 @@ export default function CanvasStage({ stageRef }) {
           ShapeComponent={Circle}
           shapeProps={{
             radius: n.radius,
-            fill: n.fill,
+            fill: n.fillRadialGradientColorStops || n.fillLinearGradientColorStops ? undefined : n.fill,
             globalCompositeOperation: n.blendMode || 'source-over',
             ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops ? {
               fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
               fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
               fillLinearGradientColorStops: n.fillLinearGradientColorStops,
+            } : {}),
+            ...(n.fillRadialGradientStartPoint && n.fillRadialGradientColorStops ? {
+              fillRadialGradientStartPoint: n.fillRadialGradientStartPoint,
+              fillRadialGradientEndPoint: n.fillRadialGradientEndPoint,
+              fillRadialGradientStartRadius: n.fillRadialGradientStartRadius || 0,
+              fillRadialGradientEndRadius: n.fillRadialGradientEndRadius,
+              fillRadialGradientColorStops: n.fillRadialGradientColorStops,
             } : {})
           }}
           onSelect={(e) => selectIfAllowed(n, e)}
@@ -2150,6 +2221,103 @@ export default function CanvasStage({ stageRef }) {
           )}
         </Layer>
       </Stage>
+      
+      {/* Inline Text Editing Overlay */}
+      {editingTextId && (() => {
+        const editingNode = nodes.find(n => n.id === editingTextId);
+        if (!editingNode) return null;
+        
+        const screenX = editingNode.x * viewState.scale + viewState.x;
+        const screenY = editingNode.y * viewState.scale + viewState.y;
+        const fontSize = (editingNode.fontSize || 16) * viewState.scale;
+        
+        return (
+          <div
+            style={{
+              position: 'absolute',
+              left: screenX,
+              top: screenY,
+              zIndex: 1000,
+              pointerEvents: 'auto'
+            }}
+          >
+            <textarea
+              ref={textInputRef}
+              value={editingTextValue}
+              onChange={(e) => setEditingTextValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  handleTextEditCancel();
+                } else if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleTextEditSave();
+                }
+              }}
+              onBlur={handleTextEditSave}
+              style={{
+                fontSize: fontSize,
+                fontFamily: editingNode.fontFamily || 'Arial',
+                fontWeight: (editingNode.fontStyle || '').includes('bold') ? 'bold' : 'normal',
+                fontStyle: (editingNode.fontStyle || '').includes('italic') ? 'italic' : 'normal',
+                color: editingNode.fill || '#000000',
+                textAlign: editingNode.align || 'left',
+                letterSpacing: (editingNode.letterSpacing || 0) * viewState.scale,
+                lineHeight: editingNode.lineHeight || 1.2,
+                background: 'rgba(255, 255, 255, 0.95)',
+                border: '2px solid #3b82f6',
+                borderRadius: 4,
+                padding: '4px 8px',
+                minWidth: 150,
+                minHeight: fontSize + 20,
+                outline: 'none',
+                resize: 'both',
+                transform: `rotate(${editingNode.rotation || 0}deg)`,
+                transformOrigin: 'top left',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
+              }}
+            />
+            <div style={{ 
+              display: 'flex', 
+              gap: 4, 
+              marginTop: 4,
+              justifyContent: 'flex-end'
+            }}>
+              <button
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  isCancellingRef.current = true;
+                }}
+                onClick={handleTextEditCancel}
+                style={{
+                  padding: '4px 8px',
+                  fontSize: 11,
+                  background: '#e74c3c',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 3,
+                  cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleTextEditSave}
+                style={{
+                  padding: '4px 8px',
+                  fontSize: 11,
+                  background: '#27ae60',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 3,
+                  cursor: 'pointer'
+                }}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        );
+      })()}
       </div>
 
     </div>
