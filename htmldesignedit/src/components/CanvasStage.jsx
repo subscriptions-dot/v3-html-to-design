@@ -121,18 +121,19 @@ function ImgNode({ n, onSelect, onDragEnd, onTransformEnd, draggableOverride }) 
   const effectProps = useMemo(() => applyLayerEffects(n.layerEffects), [n.layerEffects]);
 
   // Split effects: Shadow on Group (to avoid cache clipping), Stroke on Image
+  // Also apply direct shadow properties from node (e.g. from PSD import)
   const groupProps = {
-      shadowColor: effectProps.shadowColor,
-      shadowBlur: effectProps.shadowBlur,
-      shadowOffsetX: effectProps.shadowOffsetX,
-      shadowOffsetY: effectProps.shadowOffsetY,
-      shadowOpacity: effectProps.shadowOpacity,
-      shadowEnabled: !!effectProps.shadowColor
+      shadowColor: effectProps.shadowColor || n.shadowColor,
+      shadowBlur: effectProps.shadowBlur || n.shadowBlur,
+      shadowOffsetX: effectProps.shadowOffsetX || n.shadowOffsetX,
+      shadowOffsetY: effectProps.shadowOffsetY || n.shadowOffsetY,
+      shadowOpacity: effectProps.shadowOpacity || n.shadowOpacity,
+      shadowEnabled: !!(effectProps.shadowColor || n.shadowEnabled || n.shadowColor)
   };
 
   const imageProps = {
-      stroke: effectProps.stroke,
-      strokeWidth: effectProps.strokeWidth
+      stroke: effectProps.stroke || n.stroke,
+      strokeWidth: effectProps.strokeWidth || n.strokeWidth
   };
 
   // Caching for Filters (Debounced)
@@ -217,18 +218,19 @@ function GenericShapeNode({ n, ShapeComponent, shapeProps, onSelect, onDragEnd, 
   const effectProps = useMemo(() => applyLayerEffects(n.layerEffects), [n.layerEffects]);
 
   // Split effects: Shadow on Group, Stroke on Shape
+  // Also apply direct shadow properties from node (e.g. from PSD import)
   const groupProps = {
-      shadowColor: effectProps.shadowColor,
-      shadowBlur: effectProps.shadowBlur,
-      shadowOffsetX: effectProps.shadowOffsetX,
-      shadowOffsetY: effectProps.shadowOffsetY,
-      shadowOpacity: effectProps.shadowOpacity,
-      shadowEnabled: !!effectProps.shadowColor
+      shadowColor: effectProps.shadowColor || n.shadowColor,
+      shadowBlur: effectProps.shadowBlur || n.shadowBlur,
+      shadowOffsetX: effectProps.shadowOffsetX || n.shadowOffsetX,
+      shadowOffsetY: effectProps.shadowOffsetY || n.shadowOffsetY,
+      shadowOpacity: effectProps.shadowOpacity || n.shadowOpacity,
+      shadowEnabled: !!(effectProps.shadowColor || n.shadowEnabled || n.shadowColor)
   };
 
   const internalProps = {
-      stroke: effectProps.stroke,
-      strokeWidth: effectProps.strokeWidth
+      stroke: effectProps.stroke || n.stroke,
+      strokeWidth: effectProps.strokeWidth || n.strokeWidth
   };
 
   // Caching for Filters (Debounced)
@@ -293,8 +295,8 @@ function useSize(ref) {
 export default function CanvasStage({ stageRef }) {
   const wrapRef = useRef(null);
   const { w: vw, h: vh } = useSize(wrapRef);
-  const { page, nodes, selectedIds, setSelected, updateNode, removeNode, addNode, pushHistory, undo, redo, activeTool, setActiveTool, copy, paste, gridEnabled, snapEnabled, gridSize,
-    rulersEnabled, toggleRulers, guidesEnabled, toggleGuides, guidesLocked, toggleGuidesLock, guides, addGuide, updateGuide, removeGuide, clearGuides, activeColor // added activeColor
+  const { page, nodes, selectedIds, setSelected, toggleSelection, updateNode, removeNode, addNode, pushHistory, undo, redo, activeTool, setActiveTool, copy, paste, gridEnabled, snapEnabled, gridSize,
+    rulersEnabled, toggleRulers, guidesEnabled, toggleGuides, guidesLocked, toggleGuidesLock, guides, addGuide, updateGuide, removeGuide, clearGuides, activeColor
   } = useEditorStore();
   const trRef = useRef(null);
   // Tool instances (following PhotoDemon's pattern)
@@ -335,35 +337,44 @@ export default function CanvasStage({ stageRef }) {
   const [editingTextValue, setEditingTextValue] = useState('');
   const [originalTextValue, setOriginalTextValue] = useState('');
   const textInputRef = useRef(null);
-  const isCancellingRef = useRef(false);
+  const isCancelledRef = useRef(false);  // Tracks if session was cancelled
 
   // Handle double-click on text to edit
   const handleTextDblClick = (node) => {
+    isCancelledRef.current = false;  // Reset for new editing session
     setEditingTextId(node.id);
     setEditingTextValue(node.text || '');
     setOriginalTextValue(node.text || '');
   };
 
-  // Save edited text
+  // Save edited text - only if not cancelled
   const handleTextEditSave = () => {
-    if (isCancellingRef.current) {
-      isCancellingRef.current = false;
+    // Skip if this session was cancelled
+    if (isCancelledRef.current) {
       return;
     }
-    if (editingTextId && editingTextValue !== originalTextValue) {
-      updateNode(editingTextId, { text: editingTextValue }, { withHistory: true });
-    }
+    const currentEditingId = editingTextId;
+    const currentValue = editingTextValue;
+    const originalValue = originalTextValue;
+    
+    // Clear state first
     setEditingTextId(null);
     setEditingTextValue('');
     setOriginalTextValue('');
+    
+    // Only update if there was a change
+    if (currentEditingId && currentValue !== originalValue) {
+      updateNode(currentEditingId, { text: currentValue }, { withHistory: true });
+    }
   };
 
-  // Cancel text editing - restore original text
+  // Cancel text editing - do NOT save any changes
   const handleTextEditCancel = () => {
-    isCancellingRef.current = true;
+    isCancelledRef.current = true;  // Mark session as cancelled
     setEditingTextId(null);
     setEditingTextValue('');
     setOriginalTextValue('');
+    // The blur event will fire but handleTextEditSave will skip due to isCancelledRef
   };
 
   // Focus text input when editing starts
@@ -546,6 +557,18 @@ export default function CanvasStage({ stageRef }) {
           pushHistory();
         }
         return;
+      }
+
+      // Copy (Ctrl+C / Cmd+C)
+      if (isCtrlOrCmd && e.key.toLowerCase() === 'c' && !isTyping && selectedIds.length > 0) {
+        e.preventDefault();
+        copy();
+      }
+      
+      // Paste (Ctrl+V / Cmd+V)
+      if (isCtrlOrCmd && e.key.toLowerCase() === 'v' && !isTyping) {
+        e.preventDefault();
+        paste(); // paste() already calls pushHistory() internally
       }
 
       // Delete selected layer (Delete or Backspace)
@@ -945,11 +968,17 @@ export default function CanvasStage({ stageRef }) {
         visibleLayers,
         selectedIds,
         (layerId, isMultiSelect) => {
-          if (isMultiSelect) {
-            // Add to selection (Shift+Click)
-            setSelected([...selectedIds, layerId]);
+          if (isMultiSelect && layerId) {
+            // Shift+Click: toggle this layer in selection (add if not present, remove if present)
+            if (selectedIds.includes(layerId)) {
+              // Remove from selection
+              setSelected(selectedIds.filter(id => id !== layerId));
+            } else {
+              // Add to selection
+              setSelected([...selectedIds, layerId]);
+            }
           } else if (layerId) {
-            // Replace selection
+            // Replace selection with single layer
             setSelected(layerId);
           } else {
             // Clear selection
@@ -2227,9 +2256,10 @@ export default function CanvasStage({ stageRef }) {
         const editingNode = nodes.find(n => n.id === editingTextId);
         if (!editingNode) return null;
         
-        const screenX = editingNode.x * viewState.scale + viewState.x;
-        const screenY = editingNode.y * viewState.scale + viewState.y;
+        const screenX = editingNode.x * viewState.scale + viewState.x + RULER_THICKNESS;
+        const screenY = editingNode.y * viewState.scale + viewState.y + RULER_THICKNESS;
         const fontSize = (editingNode.fontSize || 16) * viewState.scale;
+        const scaledWidth = (editingNode.width || 200) * viewState.scale;
         
         return (
           <div
@@ -2248,7 +2278,7 @@ export default function CanvasStage({ stageRef }) {
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
                   handleTextEditCancel();
-                } else if (e.key === 'Enter' && !e.shiftKey) {
+                } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
                   handleTextEditSave();
                 }
@@ -2263,57 +2293,30 @@ export default function CanvasStage({ stageRef }) {
                 textAlign: editingNode.align || 'left',
                 letterSpacing: (editingNode.letterSpacing || 0) * viewState.scale,
                 lineHeight: editingNode.lineHeight || 1.2,
-                background: 'rgba(255, 255, 255, 0.95)',
-                border: '2px solid #3b82f6',
-                borderRadius: 4,
-                padding: '4px 8px',
-                minWidth: 150,
-                minHeight: fontSize + 20,
+                background: 'transparent',
+                border: '1px dashed #3b82f6',
+                padding: 0,
+                minWidth: Math.max(scaledWidth, 100),
+                minHeight: fontSize * (editingNode.lineHeight || 1.2),
                 outline: 'none',
-                resize: 'both',
+                resize: 'none',
+                overflow: 'hidden',
                 transform: `rotate(${editingNode.rotation || 0}deg)`,
                 transformOrigin: 'top left',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
+                boxSizing: 'border-box'
               }}
             />
             <div style={{ 
-              display: 'flex', 
-              gap: 4, 
-              marginTop: 4,
-              justifyContent: 'flex-end'
+              fontSize: 10, 
+              color: '#666', 
+              marginTop: 2,
+              background: 'rgba(0,0,0,0.7)',
+              color: '#fff',
+              padding: '2px 6px',
+              borderRadius: 3,
+              display: 'inline-block'
             }}>
-              <button
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  isCancellingRef.current = true;
-                }}
-                onClick={handleTextEditCancel}
-                style={{
-                  padding: '4px 8px',
-                  fontSize: 11,
-                  background: '#e74c3c',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: 3,
-                  cursor: 'pointer'
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleTextEditSave}
-                style={{
-                  padding: '4px 8px',
-                  fontSize: 11,
-                  background: '#27ae60',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: 3,
-                  cursor: 'pointer'
-                }}
-              >
-                Save
-              </button>
+              Ctrl+Enter to save, Esc to cancel
             </div>
           </div>
         );

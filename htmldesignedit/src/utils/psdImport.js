@@ -227,7 +227,10 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
     
     if (psd.children && psd.children.length > 0) {
         // FIX: Don't pass 'traverse' directly to forEach, or index will be passed as parentId!
-        psd.children.forEach(child => traverse(child, null));
+        // Process in REVERSE order so background layer ends up at bottom (first in array)
+        // PSD stores layers top-to-bottom, we need them bottom-to-top for our layer panel
+        const reversedChildren = [...psd.children].reverse();
+        reversedChildren.forEach(child => traverse(child, null));
     } else if (psd.canvas) {
          // Single layer or flat file
          nodes.push({
