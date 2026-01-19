@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1920, initial-scale=1.0">
+    <title>Hitachi AC Campaign - Eco-Futurism</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/remixicon/4.6.0/remixicon.min.css" rel="stylesheet">
+    <style>
+        @font-face {
+            font-family: 'MiSans-Medium';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/MiSans-Medium.ttf');
+        }
+        @font-face {
+            font-family: 'MiSans-Bold';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/MiSans-Bold.ttf');
+        }
+        @font-face {
+            font-family: 'Alibaba-PuHuiTi-Regular';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/Alibaba-PuHuiTi-Regular.otf');
+        }
+
+        :root {
+            --primary-blue: #003D6F;
+            --electric-teal: #00D4FF;
+            --deep-navy: #001F3F;
+            --forest-green: #22C55E;
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --shadow-soft: 0 10px 40px rgba(0, 0, 0, 0.15);
+            --card-padding: 32px;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            width: 1920px;
+            background-color: #0d1117;
+            font-family: 'MiSans-Medium', sans-serif;
+            color: #fff;
+            overflow-x: hidden;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 1920px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            padding: 40px;
+            box-sizing: border-box;
+            background: radial-gradient(circle at 50% 50%, #1a2332 0%, #0d1117 100%);
+        }
+
+        /* Common Card Styles */
+        .ad-card {
+            position: relative;
+            border-radius: 24px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 900px;
+            box-shadow: var(--shadow-soft);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            transition: transform 0.3s ease;
+        }
+
+        .ad-card:hover {
+            transform: translateY(-5px);
+        }
+
+        /* Variation 1 Styles */
+        .var-north {
+            background: linear-gradient(135deg, #f5f0e1 0%, #e0e6ed 100%);
+            color: #333;
+        }
+        .var-north .glass-overlay {
+            background: rgba(255, 255, 255, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+        }
+        .var-north .accent-text { color: var(--primary-blue); }
+        .var-north .cta-btn {
+            background: var(--primary-blue);
+            color: #fff;
+        }
+
+        /* Variation 2 Styles */
+        .var-south {
+            background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+            color: #fff;
+        }
+        .var-south .glass-overlay {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        .var-south .accent-text { color: var(--electric-teal); }
+        .var-south .cta-btn {
+            background: linear-gradient(90deg, var(--electric-teal), #00a8cc);
+            color: #000;
+        }
+
+        /* Variation 3 Styles */
+        .var-east {
+            background: linear-gradient(135deg, #e6f0e6 0%, #d1e8e2 100%);
+            color: #2c3e50;
+        }
+        .var-east .glass-overlay {
+            background: rgba(255, 255, 255, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+        }
+        .var-east .accent-text { color: var(--forest-green); }
+        .var-east .cta-btn {
+            background: var(--forest-green);
+            color: #fff;
+        }
+
+        /* Layout Sections */
+        .header {
+            padding: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 2;
+        }
+        .logo {
+            font-family: 'MiSans-Bold';
+            font-size: 28px;
+            letter-spacing: -0.5px;
+            text-transform: uppercase;
+        }
+        .tagline {
+            font-family: 'Alibaba-PuHuiTi-Regular';
+            font-size: 14px;
+            opacity: 0.8;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .hero-section {
+            position: relative;
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 20px;
+        }
+
+        .product-image {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 16px;
+            transition: transform 0.5s ease;
+        }
+        
+        /* Glassmorphism Overlay on Hero */
+        .hero-overlay {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            padding: 20px;
+            border-radius: 16px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            z-index: 2;
+        }
+
+        .content-area {
+            padding: 0 32px 20px 32px;
+            z-index: 2;
+        }
+
+        .headline {
+            font-family: 'MiSans-Bold';
+            font-size: 42px;
+            line-height: 1.1;
+            margin-bottom: 16px;
+        }
+
+        .body-text {
+            font-family: 'Alibaba-PuHuiTi-Regular';
+            font-size: 18px;
+            line-height: 1.5;
+            opacity: 0.9;
+            margin-bottom: 32px;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 40px;
+        }
+
+        .feature-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 12px;
+        }
+
+        .icon-box {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            background: rgba(255,255,255,0.2);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .var-north .icon-box { background: rgba(0, 61, 111, 0.1); color: var(--primary-blue); }
+        .var-south .icon-box { background: rgba(0, 212, 255, 0.15); color: var(--electric-teal); }
+        .var-east .icon-box { background: rgba(34, 197, 94, 0.1); color: var(--forest-green); }
+
+        /* Icon Animation */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+            100% { transform: translateY(0px); }
+        }
+        @keyframes spin-slow {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+
+        .feature-item i {
+            animation: float 3s ease-in-out infinite;
+        }
+        .feature-item:nth-child(2) i {
+            animation: pulse 2s ease-in-out infinite;
+        }
+        .feature-item:nth-child(3) i {
+            animation: spin-slow 8s linear infinite;
+        }
+
+        .feature-label {
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.2;
+        }
+
+        .cta-section {
+            padding: 0 32px 32px 32px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .cta-btn {
+            padding: 16px 40px;
+            border: none;
+            border-radius: 50px;
+            font-family: 'MiSans-Bold';
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+        }
+
+        .cta-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 25px rgba(0,0,0,0.2);
+        }
+
+        .footer {
+            font-size: 12px;
+            opacity: 0.6;
+            letter-spacing: 0.5px;
+            font-family: 'MiSans-Medium';
+        }
+
+        /* Decorative Background Circles */
+        .deco-circle {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(60px);
+            z-index: 0;
+            opacity: 0.4;
+        }
+        .north-circle {
+            width: 300px;
+            height: 300px;
+            background: #a8d0e6;
+            top: -50px;
+            right: -50px;
+        }
+        .south-circle {
+            width: 400px;
+            height: 400px;
+            background: var(--electric-teal);
+            bottom: -100px;
+            left: -100px;
+            opacity: 0.2;
+        }
+        .east-circle {
+            width: 350px;
+            height: 350px;
+            background: #b8e994;
+            top: 20%;
+            left: -100px;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- VARIATION 1 - NORTH/WEST -->
+    <div class="ad-card var-north">
+        <div class="deco-circle north-circle"></div>
+        
+        <div class="header">
+            <div class="logo accent-text">Hitachi</div>
+            <div class="tagline accent-text">Good Air Goes Unnoticed</div>
+        </div>
+
+        <div class="hero-section">
+            <img src="https://a.lovart.ai/artifacts/user/Vxe79PXDCljSdjzR.png" alt="Hitachi AC North" class="product-image">
+            <div class="hero-overlay glass-overlay">
+                 <div style="font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: var(--primary-blue);">High Ambient Cooling</div>
+            </div>
+        </div>
+
+        <div class="content-area">
+            <div class="headline accent-text">Consistent cooling.<br>Zero disturbance.</div>
+            <div class="body-text">Engineered to withstand extreme heat and dust. Built for long Indian summers.</div>
+            
+            <div class="features-grid">
+                <div class="feature-item">
+                    <div class="icon-box"><i class="ri-windy-line"></i></div>
+                    <div class="feature-label">Stable Cooling</div>
+                </div>
+                <div class="feature-item">
+                    <div class="icon-box"><i class="ri-arrow-right-double-line"></i></div>
+                    <div class="feature-label">Long Throw</div>
+                </div>
+                <div class="feature-item">
+                    <div class="icon-box"><i class="ri-shield-check-line"></i></div>
+                    <div class="feature-label">Dust Shield</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="cta-section">
+            <div class="footer">#GoodAirGoesUnnoticed</div>
+            <a href="#" class="cta-btn">Learn More</a>
+        </div>
+    </div>
+
+    <!-- VARIATION 2 - SOUTH -->
+    <div class="ad-card var-south">
+        <div class="deco-circle south-circle"></div>
+
+        <div class="header">
+            <div class="logo accent-text">Hitachi</div>
+            <div class="tagline accent-text">Good Air Goes Unnoticed</div>
+        </div>
+
+        <div class="hero-section">
+             <img src="https://a.lovart.ai/artifacts/user/NzDPl1GuXku8v3h6.png" alt="Hitachi AC South" class="product-image" style="object-fit: contain; transform: scale(1.1);">
+            <div class="hero-overlay glass-overlay">
+                <div style="font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: var(--electric-teal);">Humidity Control</div>
+            </div>
+        </div>
+
+        <div class="content-area">
+            <div class="headline accent-text">Air that feels light,<br>not sticky.</div>
+            <div class="body-text">Ice Clean + mesh filters keep moisture-feel low. Nights stay calm and comfortable.</div>
+            
+            <div class="features-grid">
+                <div class="feature-item">
+                    <div class="icon-box"><i class="ri-snowflake-line"></i></div>
+                    <div class="feature-label">Ice Clean</div>
+                </div>
+                <div class="feature-item">
+                    <div class="icon-box"><i class="ri-filter-3-line"></i></div>
+                    <div class="feature-label">Mesh Filters</div>
+                </div>
+                <div class="feature-item">
+                    <div class="icon-box"><i class="ri-moon-clear-line"></i></div>
+                    <div class="feature-label">Calm Nights</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="cta-section">
+            <div class="footer">#GoodAirGoesUnnoticed</div>
+            <a href="#" class="cta-btn">Check Features</a>
+        </div>
+    </div>
+
+    <!-- VARIATION 3 - EAST -->
+    <div class="ad-card var-east">
+        <div class="deco-circle east-circle"></div>
+
+        <div class="header">
+            <div class="logo accent-text">Hitachi</div>
+            <div class="tagline accent-text">Good Air Goes Unnoticed</div>
+        </div>
+
+        <div class="hero-section">
+            <!-- Using the lifestyle image here to evoke the family/comfort feeling mentioned for East, but cropping it to focus on the mood -->
+            <img src="https://a.lovart.ai/artifacts/user/VkSTtdla6jUfEfeo.png" alt="Hitachi AC East" class="product-image">
+             <div class="hero-overlay glass-overlay">
+                 <div style="font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: var(--forest-green);">Energy Efficient</div>
+            </div>
+        </div>
+
+        <div class="content-area">
+            <div class="headline accent-text">Cooling that lasts<br>all day long.</div>
+            <div class="body-text">Maximizing value without compromising comfort. Built for long usage cycles.</div>
+            
+            <div class="features-grid">
+                <div class="feature-item">
+                    <div class="icon-box"><i class="ri-cpu-line"></i></div>
+                    <div class="feature-label">Inverter Tech</div>
+                </div>
+                <div class="feature-item">
+                    <div class="icon-box"><i class="ri-leaf-line"></i></div>
+                    <div class="feature-label">Eco Mode</div>
+                </div>
+                <div class="feature-item">
+                    <div class="icon-box"><i class="ri-sun-line"></i></div>
+                    <div class="feature-label">All Day Cool</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="cta-section">
+            <div class="footer">#GoodAirGoesUnnoticed</div>
+            <a href="#" class="cta-btn">Check Options</a>
+        </div>
+    </div>
+
+</div>
+
+</body>
+</html>
