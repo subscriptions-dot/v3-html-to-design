@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Stage, Layer, Rect, Circle, Text, Line, Image as KonvaImage, Transformer, Group, Star, RegularPolygon, Arrow } from "react-konva";
+import { Stage, Layer, Rect, Circle, Text, Line, Image as KonvaImage, Transformer, Group, Star, RegularPolygon, Arrow, Path } from "react-konva";
 import Konva from "konva";
 import useImage from "use-image";
 import { nanoid } from "nanoid";
@@ -13,6 +13,7 @@ import { GradientTool } from "../tools/GradientTool";
 import { CloneStampTool } from "../tools/CloneStampTool";
 import { MagicWandTool } from "../tools/MagicWandTool";
 import { QuickSelectionTool } from "../tools/QuickSelectionTool";
+import { PenTool } from "../tools/PenTool";
 
 
 
@@ -461,17 +462,26 @@ export default function CanvasStage({ stageRef }) {
 
           // Finish Pen Path (Enter/Esc)
           if ((e.key === 'Enter' || e.key === 'Escape') && activeTool === 'pen') {
-               // Just clear the ref, the path exists
-               // Optional: Remove the last floating point?
-               // The last point matches the mouse position (or last click if mouse didn't move). 
-               // For a clean finish, usually we keep it or remove if it was just a rubber band.
-               // Let's leave it for now.
-               // We need to trigger history though.
-               if (penId.current) {
-                   pushHistory();
-                   penId.current = null;
-                   setActiveTool('select');
+               const penTool = penToolRef.current;
+               
+               if (e.key === 'Escape') {
+                   // Cancel path
+                   penTool.cancel();
+                   setPenToolState(null);
+               } else if (e.key === 'Enter') {
+                   // Finish path as open path
+                   if (penTool.points.length >= 2) {
+                       const pathNode = penTool.createPathNode();
+                       if (pathNode) {
+                           const { addNodes } = useEditorStore.getState();
+                           addNodes([pathNode]);
+                           pushHistory();
+                       }
+                   }
+                   penTool.reset();
+                   setPenToolState(null);
                }
+               setActiveTool('select');
           }
       };
       window.addEventListener('keydown', handleKeys);
@@ -661,6 +671,8 @@ export default function CanvasStage({ stageRef }) {
   // Drawing State
   const drawingId = useRef(null);
   const penId = useRef(null); // Ref for Pen Tool path
+  const penToolRef = useRef(new PenTool()); // Illustrator-style bezier pen tool instance
+  const [penToolState, setPenToolState] = useState(null); // For re-rendering pen preview
   const dragInitiatedOnLayer = useRef(null); // Track which layer drag was initiated on
   const startPos = useRef({ x: 0, y: 0 });
 
@@ -875,35 +887,29 @@ export default function CanvasStage({ stageRef }) {
     if (shapeTools.includes(activeTool) && activeTool !== 'select') {
        
        if (activeTool === 'pen') {
-           const { addNodes, updateNode, nodes, activeColor } = useEditorStore.getState();
-           if (!penId.current) {
-               // Start new path
-               const id = nanoid();
-               penId.current = id;
-               // Initial points: Start point AND floating point
-               const points = [ptr.x, ptr.y, ptr.x, ptr.y]; 
-               addNodes([{
-                   id, 
-                   type: 'line', 
-                   points, 
-                   stroke: activeColor || '#000000', 
-                   strokeWidth: 2,
-                   x: 0, 
-                   y: 0,
-                   fill: null,
-                   lineCap: 'round',
-                   lineJoin: 'round',
-                   name: 'Path'
-               }]);
-           } else {
-               // Continue path
-               const node = nodes.find(n => n.id === penId.current);
-               if (node) {
-                   const newPoints = [...node.points, ptr.x, ptr.y];
-                   updateNode(node.id, { points: newPoints });
-               } else {
-                   penId.current = null;
+           const { activeColor } = useEditorStore.getState();
+           const penTool = penToolRef.current;
+           
+           // Set stroke color from active color
+           penTool.setStrokeColor(activeColor || '#000000');
+           
+           // Handle mouse down - creates points and handles
+           const result = penTool.handleMouseDown(ptr.x, ptr.y, e.evt.shiftKey, e.evt.altKey);
+           
+           if (result.action === 'close') {
+               // Path was closed - create the final node and add to store
+               const pathNode = penTool.createPathNode();
+               if (pathNode) {
+                   const { addNodes } = useEditorStore.getState();
+                   addNodes([pathNode]);
+                   pushHistory();
                }
+               penTool.reset();
+               setPenToolState(null);
+               setActiveTool('select');
+           } else {
+               // Update preview state for rendering
+               setPenToolState({ ...penTool.getPreviewState() });
            }
            return;
        }
@@ -1028,16 +1034,17 @@ export default function CanvasStage({ stageRef }) {
 
     // 2. Shape / Logic Updates (Priority 2)
     
-    // Pen Tool Preview (Rubber band)
-    if (activeTool === 'pen' && penId.current) {
-        const { updateNode, nodes } = useEditorStore.getState();
-        const node = nodes.find(n => n.id === penId.current);
-        if (node && node.points.length >= 2) {
-             const newPoints = [...node.points];
-             newPoints[newPoints.length - 2] = ptr.x;
-             newPoints[newPoints.length - 1] = ptr.y;
-             updateNode(penId.current, { points: newPoints });
-             return; 
+    // Pen Tool - handle dragging for bezier handles
+    if (activeTool === 'pen') {
+        const penTool = penToolRef.current;
+        const isMouseDown = e.evt.buttons === 1;
+        const result = penTool.handleMouseMove(ptr.x, ptr.y, isMouseDown, e.evt.shiftKey, e.evt.altKey);
+        
+        // Update preview state for rendering bezier curves and handles
+        setPenToolState({ ...penTool.getPreviewState() });
+        
+        if (result.action !== 'hover') {
+            return;
         }
     }
 
@@ -1122,6 +1129,13 @@ export default function CanvasStage({ stageRef }) {
     // Reset drag tracking
     startPos.current = { x: null, y: null };
     dragInitiatedOnLayer.current = null;
+    
+    // Pen Tool - finish dragging handles
+    if (activeTool === 'pen') {
+      const penTool = penToolRef.current;
+      penTool.handleMouseUp();
+      setPenToolState({ ...penTool.getPreviewState() });
+    }
     
     // Finish Move Tool drag
     if (activeTool === 'select' || activeTool === 'move') {
@@ -1530,7 +1544,6 @@ export default function CanvasStage({ stageRef }) {
     }
 
     if (n.type === "line") {
-      // const { Line } = require('react-konva'); // Removed invalid require
       return (
         <Line
           key={n.id}
@@ -1546,6 +1559,33 @@ export default function CanvasStage({ stageRef }) {
           onTap={(e) => selectIfAllowed(n, e)}
           onDragEnd={(e) => onDragEnd(n.id, e)}
         />
+      );
+    }
+
+    // SVG Path with bezier curves (created by Pen Tool)
+    if (n.type === "path") {
+      return (
+        <Group
+          key={n.id}
+          x={n.x}
+          y={n.y}
+          draggable={isDraggable}
+          onClick={(e) => selectIfAllowed(n, e)}
+          onTap={(e) => selectIfAllowed(n, e)}
+          onDragEnd={(e) => onDragEnd(n.id, e)}
+          onTransformEnd={(e) => onTransformEnd(n.id, e, "path")}
+        >
+          <Path
+            id={`node-${n.id}`}
+            data={n.pathData || ''}
+            stroke={n.stroke || '#000000'}
+            strokeWidth={n.strokeWidth || 2}
+            fill={n.closed ? (n.fill || 'transparent') : 'transparent'}
+            opacity={n.opacity ?? 1}
+            lineCap="round"
+            lineJoin="round"
+          />
+        </Group>
       );
     }
 
@@ -2322,6 +2362,98 @@ export default function CanvasStage({ stageRef }) {
              )}
 
           </Group>
+
+          {/* Pen Tool Preview - bezier path, handles, and anchor points */}
+          {activeTool === 'pen' && penToolState && penToolState.points.length > 0 && (
+            <Group>
+              {/* Draw the path */}
+              <Path
+                data={penToolRef.current.getPathData()}
+                stroke={penToolState.strokeColor || '#000000'}
+                strokeWidth={2}
+                fill="transparent"
+                lineCap="round"
+                lineJoin="round"
+                listening={false}
+              />
+              
+              {/* Preview line from last point to mouse */}
+              {penToolState.isDrawing && penToolState.previewPoint && penToolState.points.length > 0 && (
+                <Line
+                  points={[
+                    penToolState.points[penToolState.points.length - 1].x,
+                    penToolState.points[penToolState.points.length - 1].y,
+                    penToolState.previewPoint.x,
+                    penToolState.previewPoint.y
+                  ]}
+                  stroke="#888"
+                  strokeWidth={1}
+                  dash={[4, 4]}
+                  listening={false}
+                />
+              )}
+              
+              {/* Draw bezier handles */}
+              {penToolState.points.map((point, idx) => (
+                <Group key={`handles-${idx}`}>
+                  {/* Handle In line */}
+                  {point.handleIn && (
+                    <>
+                      <Line
+                        points={[point.handleIn.x, point.handleIn.y, point.x, point.y]}
+                        stroke="#3b82f6"
+                        strokeWidth={1}
+                        listening={false}
+                      />
+                      <Circle
+                        x={point.handleIn.x}
+                        y={point.handleIn.y}
+                        radius={4}
+                        fill="#3b82f6"
+                        stroke="#fff"
+                        strokeWidth={1}
+                      />
+                    </>
+                  )}
+                  {/* Handle Out line */}
+                  {point.handleOut && (
+                    <>
+                      <Line
+                        points={[point.x, point.y, point.handleOut.x, point.handleOut.y]}
+                        stroke="#3b82f6"
+                        strokeWidth={1}
+                        listening={false}
+                      />
+                      <Circle
+                        x={point.handleOut.x}
+                        y={point.handleOut.y}
+                        radius={4}
+                        fill="#3b82f6"
+                        stroke="#fff"
+                        strokeWidth={1}
+                      />
+                    </>
+                  )}
+                </Group>
+              ))}
+              
+              {/* Draw anchor points on top */}
+              {penToolState.points.map((point, idx) => (
+                <Group key={`anchor-${idx}`}>
+                  {/* Anchor point */}
+                  <Rect
+                    x={point.x - 4}
+                    y={point.y - 4}
+                    width={8}
+                    height={8}
+                    fill={point.type === 'smooth' ? '#3b82f6' : '#fff'}
+                    stroke={idx === 0 ? '#22c55e' : '#3b82f6'}
+                    strokeWidth={2}
+                  />
+                </Group>
+              ))}
+            </Group>
+          )}
 
           {/* Selection Overlay (Magic Wand etc) */}
           {selectionOverlay && (
