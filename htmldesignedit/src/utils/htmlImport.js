@@ -471,6 +471,8 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
       visible: true,
       blurRadius,
       globalCompositeOperation: blendMode,
+      // Convert CSS blur to Konva filters format
+      filters: blurRadius > 0 ? { blur: blurRadius } : undefined,
     };
 
     if (tag === "IMG") {
@@ -831,9 +833,11 @@ export async function importHtmlToNodes(html, options) {
     const tag = el.tagName.toLowerCase();
     if (['a', 'button', 'input', 'select', 'textarea'].includes(tag)) return false;
     
-    // Rasterize if has blur filter
+    // DON'T rasterize blur filter elements - let Konva apply the blur effect
+    // This preserves the soft glow and allows editing
+    // (html-to-image clips to element bounds, cutting off blur)
     if (cs.filter && cs.filter !== 'none' && cs.filter.includes('blur')) {
-      return true;
+      return false; // Will be extracted as shape with Konva blur filter
     }
     
     // Rasterize if has backdrop-filter (glassmorphism)
@@ -906,10 +910,11 @@ export async function importHtmlToNodes(html, options) {
     try {
       // Get element's actual bounding rect for proper sizing
       const elRect = el.getBoundingClientRect();
-      // Use element's natural position relative to artboard (allow negative for off-canvas elements)
+      
+      // Use element's natural position relative to artboard
       const elX = elRect.left - bounds.minX;
       const elY = elRect.top - bounds.minY;
-      // Use element's natural size (don't clamp - allow blurred elements to extend)
+      // Use element's natural size
       const elW = Math.max(1, elRect.width);
       const elH = Math.max(1, elRect.height);
       
@@ -933,7 +938,7 @@ export async function importHtmlToNodes(html, options) {
         await new Promise(r => setTimeout(r, 50));
       }
       
-      // Pass element directly with its actual dimensions (not full artboard)
+      // Pass element directly with its actual dimensions
       const dataUrl = await rasterizeElement(doc, el, elW, elH);
       
       // Restore icons immediately
@@ -946,8 +951,6 @@ export async function importHtmlToNodes(html, options) {
       }
       
       if (dataUrl) {
-        // Use natural position and size - don't clamp to artboard
-        // This preserves blurred elements that extend beyond artboard
         bgRasterNodes.push({
           id: "raster-" + nanoid(6),
           type: "image",
