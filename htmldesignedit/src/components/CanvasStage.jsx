@@ -890,11 +890,14 @@ export default function CanvasStage({ stageRef }) {
            const { activeColor } = useEditorStore.getState();
            const penTool = penToolRef.current;
            
+           console.log('🖊️ Pen tool click at:', ptr.x, ptr.y);
+           
            // Set stroke color from active color
            penTool.setStrokeColor(activeColor || '#000000');
            
            // Handle mouse down - creates points and handles
            const result = penTool.handleMouseDown(ptr.x, ptr.y, e.evt.shiftKey, e.evt.altKey);
+           console.log('🖊️ Pen tool result:', result, 'Points:', penTool.points.length);
            
            if (result.action === 'close') {
                // Path was closed - create the final node and add to store
@@ -2363,9 +2366,9 @@ export default function CanvasStage({ stageRef }) {
 
           </Group>
 
-          {/* Pen Tool Preview - bezier path, handles, and anchor points */}
+          {/* Pen Tool Preview - bezier path, handles, and anchor points (INSIDE main Group for Layer rendering) */}
           {activeTool === 'pen' && penToolState && penToolState.points.length > 0 && (
-            <Group>
+            <Group listening={false}>
               {/* Draw the path */}
               <Path
                 data={penToolRef.current.getPathData()}
@@ -2374,7 +2377,6 @@ export default function CanvasStage({ stageRef }) {
                 fill="transparent"
                 lineCap="round"
                 lineJoin="round"
-                listening={false}
               />
               
               {/* Preview line from last point to mouse */}
@@ -2389,7 +2391,6 @@ export default function CanvasStage({ stageRef }) {
                   stroke="#888"
                   strokeWidth={1}
                   dash={[4, 4]}
-                  listening={false}
                 />
               )}
               
@@ -2403,7 +2404,6 @@ export default function CanvasStage({ stageRef }) {
                         points={[point.handleIn.x, point.handleIn.y, point.x, point.y]}
                         stroke="#3b82f6"
                         strokeWidth={1}
-                        listening={false}
                       />
                       <Circle
                         x={point.handleIn.x}
@@ -2422,7 +2422,6 @@ export default function CanvasStage({ stageRef }) {
                         points={[point.x, point.y, point.handleOut.x, point.handleOut.y]}
                         stroke="#3b82f6"
                         strokeWidth={1}
-                        listening={false}
                       />
                       <Circle
                         x={point.handleOut.x}
