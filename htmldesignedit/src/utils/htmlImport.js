@@ -232,17 +232,6 @@ function isVisible(el, win) {
   if (hasTextStroke) return true;
   
   if (parseFloat(cs.opacity || "1") <= 0) return false;
-  
-  // Special case: blur elements may be clipped by overflow:hidden parents
-  // Check if element has blur filter - if so, use CSS dimensions instead of clipped rect
-  const hasBlur = cs.filter && cs.filter.includes('blur');
-  if (hasBlur) {
-    // Use computed width/height which aren't affected by parent clipping
-    const cssW = parseFloat(cs.width) || 0;
-    const cssH = parseFloat(cs.height) || 0;
-    if (cssW >= 1 || cssH >= 1) return true;
-  }
-  
   const r = el.getBoundingClientRect();
   if (r.width < 1 && r.height < 1) return false;
   return true;
@@ -452,53 +441,21 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
     const cs = win.getComputedStyle(el);
     const tag = el.tagName;
 
-    // Check for blur filter first - blur elements may be clipped by overflow:hidden
-    let blurRadius = 0;
-    const hasBlur = cs.filter && cs.filter.includes("blur");
-    if (hasBlur) {
-      const bMatch = cs.filter.match(/blur\((\d+(?:\.\d+)?)px\)/);
-      if (bMatch) blurRadius = (parseFloat(bMatch[1]) || 0) * scale;
-    }
-    
-    // For blur elements, use CSS dimensions if rect is clipped (small)
-    let x, y, w, h;
-    if (hasBlur && (r.width < 10 || r.height < 10)) {
-      // Element is likely clipped by overflow:hidden parent
-      // Use computed CSS width/height and position from offset parent
-      w = (parseFloat(cs.width) || r.width) * scale;
-      h = (parseFloat(cs.height) || r.height) * scale;
-      
-      // Get position from element's offset or computed left/top
-      const parent = el.offsetParent || el.parentElement;
-      const parentRect = parent ? parent.getBoundingClientRect() : { left: 0, top: 0 };
-      
-      // Parse position values (can be negative for decorative elements)
-      const cssTop = parseFloat(cs.top) || 0;
-      const cssLeft = parseFloat(cs.left) || 0;
-      const cssRight = cs.right !== 'auto' ? parseFloat(cs.right) : null;
-      
-      // Calculate position relative to parent
-      if (cssRight !== null && cssLeft === 0) {
-        // Element positioned from right
-        const parentW = parseFloat(win.getComputedStyle(parent).width) || parentRect.width;
-        x = ox + ((parentRect.left - bounds.minX) + parentW - w/scale - cssRight) * scale;
-      } else {
-        x = ox + ((parentRect.left - bounds.minX) + cssLeft) * scale;
-      }
-      y = oy + ((parentRect.top - bounds.minY) + cssTop) * scale;
-      
-      console.log(`  🔵 Blur element using CSS dimensions: ${w.toFixed(0)}x${h.toFixed(0)} at (${x.toFixed(0)},${y.toFixed(0)})`);
-    } else {
-      x = ox + (r.left - bounds.minX) * scale;
-      y = oy + (r.top - bounds.minY) * scale;
-      w = r.width * scale;
-      h = r.height * scale;
-    }
+    let x = ox + (r.left - bounds.minX) * scale;
+    let y = oy + (r.top - bounds.minY) * scale;
+    let w = r.width * scale;
+    let h = r.height * scale;
     
     // Check validity - ensure positive dimensions
     if (isNaN(x) || isNaN(y) || isNaN(w) || isNaN(h)) continue;
     w = Math.max(1, w);
     h = Math.max(1, h);
+
+    let blurRadius = 0;
+    if (cs.filter && cs.filter.includes("blur")) {
+      const bMatch = cs.filter.match(/blur\((\d+(?:\.\d+)?)px\)/);
+      if (bMatch) blurRadius = (parseFloat(bMatch[1]) || 0) * scale;
+    }
 
     let blendMode = undefined;
     if (cs.mixBlendMode && cs.mixBlendMode !== "normal") {
@@ -514,8 +471,6 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
       visible: true,
       blurRadius,
       globalCompositeOperation: blendMode,
-      // Convert CSS blur to Konva filters format
-      filters: blurRadius > 0 ? { blur: blurRadius } : undefined,
     };
 
     if (tag === "IMG") {
@@ -876,11 +831,9 @@ export async function importHtmlToNodes(html, options) {
     const tag = el.tagName.toLowerCase();
     if (['a', 'button', 'input', 'select', 'textarea'].includes(tag)) return false;
     
-    // DON'T rasterize blur filter elements - let Konva apply the blur effect
-    // This preserves the soft glow and allows editing
-    // (html-to-image clips to element bounds, cutting off blur)
+    // Rasterize if has blur filter
     if (cs.filter && cs.filter !== 'none' && cs.filter.includes('blur')) {
-      return false; // Will be extracted as shape with Konva blur filter
+      return true;
     }
     
     // Rasterize if has backdrop-filter (glassmorphism)
@@ -953,11 +906,10 @@ export async function importHtmlToNodes(html, options) {
     try {
       // Get element's actual bounding rect for proper sizing
       const elRect = el.getBoundingClientRect();
-      
-      // Use element's natural position relative to artboard
+      // Use element's natural position relative to artboard (allow negative for off-canvas elements)
       const elX = elRect.left - bounds.minX;
       const elY = elRect.top - bounds.minY;
-      // Use element's natural size
+      // Use element's natural size (don't clamp - allow blurred elements to extend)
       const elW = Math.max(1, elRect.width);
       const elH = Math.max(1, elRect.height);
       
@@ -981,7 +933,7 @@ export async function importHtmlToNodes(html, options) {
         await new Promise(r => setTimeout(r, 50));
       }
       
-      // Pass element directly with its actual dimensions
+      // Pass element directly with its actual dimensions (not full artboard)
       const dataUrl = await rasterizeElement(doc, el, elW, elH);
       
       // Restore icons immediately
@@ -994,6 +946,8 @@ export async function importHtmlToNodes(html, options) {
       }
       
       if (dataUrl) {
+        // Use natural position and size - don't clamp to artboard
+        // This preserves blurred elements that extend beyond artboard
         bgRasterNodes.push({
           id: "raster-" + nanoid(6),
           type: "image",
