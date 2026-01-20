@@ -595,6 +595,121 @@ export const useEditorStore = create((set, get) => ({
     get().pushHistory();
   },
 
+  // ---- Save/Load Project ----
+  saveProject: () => {
+    const { page, nodes, guides, gridEnabled, snapEnabled, gridSize } = get();
+    const projectData = {
+      version: '1.0',
+      timestamp: Date.now(),
+      page,
+      nodes: JSON.parse(JSON.stringify(nodes)),
+      guides,
+      settings: { gridEnabled, snapEnabled, gridSize }
+    };
+    return projectData;
+  },
+
+  loadProject: (projectData) => {
+    if (!projectData || !projectData.page) return false;
+    set({
+      page: projectData.page,
+      nodes: projectData.nodes || [],
+      guides: projectData.guides || [],
+      selectedIds: [],
+      history: [],
+      hPtr: -1,
+      gridEnabled: projectData.settings?.gridEnabled ?? false,
+      snapEnabled: projectData.settings?.snapEnabled ?? false,
+      gridSize: projectData.settings?.gridSize ?? 20,
+    });
+    get().pushHistory();
+    return true;
+  },
+
+  exportProjectToFile: () => {
+    const projectData = get().saveProject();
+    const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `project-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  importProjectFromFile: (file) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          const success = get().loadProject(data);
+          resolve(success);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.onerror = reject;
+      reader.readAsText(file);
+    });
+  },
+
+  // ---- Auto-save to localStorage ----
+  autoSaveKey: 'webcanvas_autosave',
+  
+  autoSave: () => {
+    const projectData = get().saveProject();
+    try {
+      localStorage.setItem(get().autoSaveKey, JSON.stringify(projectData));
+      return true;
+    } catch (e) {
+      console.error('Auto-save failed:', e);
+      return false;
+    }
+  },
+
+  loadAutoSave: () => {
+    try {
+      const saved = localStorage.getItem(get().autoSaveKey);
+      if (saved) {
+        const data = JSON.parse(saved);
+        return get().loadProject(data);
+      }
+    } catch (e) {
+      console.error('Load auto-save failed:', e);
+    }
+    return false;
+  },
+
+  clearAutoSave: () => {
+    localStorage.removeItem(get().autoSaveKey);
+  },
+
+  // ---- Flip Transform ----
+  flipHorizontal: (id) => {
+    const node = get().nodes.find(n => n.id === id);
+    if (!node) return;
+    set((s) => ({
+      nodes: s.nodes.map(n => n.id === id ? { ...n, scaleX: (n.scaleX || 1) * -1 } : n)
+    }));
+    get().pushHistory();
+  },
+
+  flipVertical: (id) => {
+    const node = get().nodes.find(n => n.id === id);
+    if (!node) return;
+    set((s) => ({
+      nodes: s.nodes.map(n => n.id === id ? { ...n, scaleY: (n.scaleY || 1) * -1 } : n)
+    }));
+    get().pushHistory();
+  },
+
+  // ---- Smart Snap Settings ----
+  smartSnapEnabled: true,
+  snapThreshold: 5,
+  toggleSmartSnap: () => set((s) => ({ smartSnapEnabled: !s.smartSnapEnabled })),
+  setSnapThreshold: (v) => set({ snapThreshold: v }),
+
   // util
   uid,
 }));

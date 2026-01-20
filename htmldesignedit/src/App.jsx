@@ -91,6 +91,32 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Auto-save every 30 seconds
+  useEffect(() => {
+    const autoSaveInterval = setInterval(() => {
+      const { autoSave, nodes } = useEditorStore.getState();
+      if (nodes.length > 0) {
+        autoSave();
+        console.log('Auto-saved project');
+      }
+    }, 30000);
+    return () => clearInterval(autoSaveInterval);
+  }, []);
+
+  // Load auto-saved project on startup
+  useEffect(() => {
+    const { loadAutoSave, nodes } = useEditorStore.getState();
+    if (nodes.length === 0) {
+      const hasAutoSave = localStorage.getItem('webcanvas_autosave');
+      if (hasAutoSave) {
+        const shouldLoad = window.confirm('An auto-saved project was found. Would you like to restore it?');
+        if (shouldLoad) {
+          loadAutoSave();
+        }
+      }
+    }
+  }, []);
+
   // Wizard State for Drop
   const [wizOpen, setWizOpen] = useState(false);
   const [wizDetected, setWizDetected] = useState(null);

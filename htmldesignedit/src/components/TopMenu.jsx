@@ -21,8 +21,25 @@ export default function TopMenu({ onImport, onExport, panelVisibility = {}, onTo
     File: [
       { label: 'New', shortcut: 'Alt+Ctrl+N', action: () => setNewDialogOpen(true) },
       { label: 'Open', shortcut: 'Ctrl+O', action: onImport }, 
+      { label: 'Open Project (.json)', action: () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json';
+        input.onchange = async (e) => {
+          const file = e.target.files[0];
+          if (file) {
+            try {
+              await useEditorStore.getState().importProjectFromFile(file);
+            } catch (err) {
+              alert('Failed to load project: ' + err.message);
+            }
+          }
+        };
+        input.click();
+      }},
       { divider: true },
-      { label: 'Save as PSD', shortcut: 'Ctrl+S', action: () => console.log('Save') },
+      { label: 'Save Project', shortcut: 'Ctrl+S', action: () => useEditorStore.getState().exportProjectToFile() },
+      { label: 'Save as PSD', action: () => console.log('Save as PSD') },
       { divider: true },
       { label: 'Export as PNG', action: () => onExport && onExport('png') },
       { label: 'Export as JPG', action: () => onExport && onExport('jpg') },
@@ -33,9 +50,19 @@ export default function TopMenu({ onImport, onExport, panelVisibility = {}, onTo
       { label: 'Undo', shortcut: 'Ctrl+Z', action: useEditorStore.getState().undo },
       { label: 'Redo', shortcut: 'Ctrl+Shift+Z', action: useEditorStore.getState().redo },
       { divider: true },
-      { label: 'Cut', shortcut: 'Ctrl+X' },
-      { label: 'Copy', shortcut: 'Ctrl+C' },
-      { label: 'Paste', shortcut: 'Ctrl+V' }
+      { label: 'Cut', shortcut: 'Ctrl+X', action: () => { useEditorStore.getState().copy(); const ids = useEditorStore.getState().selectedIds; ids.forEach(id => useEditorStore.getState().removeNode(id)); }},
+      { label: 'Copy', shortcut: 'Ctrl+C', action: () => useEditorStore.getState().copy() },
+      { label: 'Paste', shortcut: 'Ctrl+V', action: () => useEditorStore.getState().paste() },
+      { label: 'Duplicate', shortcut: 'Ctrl+D', action: () => useEditorStore.getState().duplicate() },
+      { divider: true },
+      { label: 'Transform', sub: [
+        { label: 'Free Transform', shortcut: 'Ctrl+T', action: () => useEditorStore.getState().setActiveTool('transform') },
+        { label: 'Flip Horizontal', action: () => { const ids = useEditorStore.getState().selectedIds; ids.forEach(id => useEditorStore.getState().flipHorizontal(id)); }},
+        { label: 'Flip Vertical', action: () => { const ids = useEditorStore.getState().selectedIds; ids.forEach(id => useEditorStore.getState().flipVertical(id)); }},
+        { divider: true },
+        { label: 'Rotate 90° CW', action: () => { const s = useEditorStore.getState(); s.selectedIds.forEach(id => s.updateNode(id, { rotation: ((s.nodes.find(n=>n.id===id)?.rotation||0) + 90) % 360 }, {withHistory:true})); }},
+        { label: 'Rotate 90° CCW', action: () => { const s = useEditorStore.getState(); s.selectedIds.forEach(id => s.updateNode(id, { rotation: ((s.nodes.find(n=>n.id===id)?.rotation||0) - 90 + 360) % 360 }, {withHistory:true})); }},
+      ]}
     ],
     Image: [
       { label: 'Image Size' }, 
@@ -70,8 +97,8 @@ export default function TopMenu({ onImport, onExport, panelVisibility = {}, onTo
        { label: 'Zoom Out', shortcut: 'Ctrl+-', action: () => {} },
        { label: 'Fit Area', shortcut: 'Ctrl+0', action: () => {} },
        { divider: true },
-       { label: 'Rulers', shortcut: 'Ctrl+R', checked: rulersEnabled, action: () => useEditorStore.getState().setRulersEnabled(!rulersEnabled) },
-       { label: 'Guides', shortcut: 'Ctrl+;', checked: guidesEnabled, action: () => useEditorStore.getState().setGuidesEnabled(!guidesEnabled) },
+        { label: 'Rulers', shortcut: 'Ctrl+R', checked: rulersEnabled, action: () => useEditorStore.getState().toggleRulers() },
+        { label: 'Guides', shortcut: 'Ctrl+;', checked: guidesEnabled, action: () => useEditorStore.getState().toggleGuides() },
     ],
     Window: [
       { label: 'Toolbar', checked: panelVisibility.toolbar !== false, action: () => onTogglePanel('toolbar') },

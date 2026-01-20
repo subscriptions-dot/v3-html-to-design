@@ -760,14 +760,60 @@ export default function CanvasStage({ stageRef }) {
         }
       }
 
-      // Space key for Panning
-      if (e.code === "Space" && !e.repeat) {
-        if (!isTyping) {
-          e.preventDefault(); // Prevent scrolling
-          setIsSpacePressed(true);
+        // Space key for Panning
+        if (e.code === "Space" && !e.repeat) {
+          if (!isTyping) {
+            e.preventDefault(); // Prevent scrolling
+            setIsSpacePressed(true);
+          }
         }
-      }
-    };
+
+        // Tool shortcuts (single keys)
+        if (!isTyping && !isCtrlOrCmd) {
+          const { setActiveTool, setActiveColor } = useEditorStore.getState();
+          switch (e.key.toLowerCase()) {
+            case 'v': setActiveTool('select'); break;
+            case 'm': setActiveTool('marquee'); break;
+            case 'l': setActiveTool('lasso'); break;
+            case 'w': setActiveTool('magic-wand'); break;
+            case 'c': setActiveTool('crop'); break;
+            case 'i': setActiveTool('eyedropper'); break;
+            case 'j': setActiveTool('healing'); break;
+            case 's': setActiveTool('clone-stamp'); break;
+            case 'b': setActiveTool('brush'); break;
+            case 'e': setActiveTool('eraser'); break;
+            case 'g': setActiveTool('gradient'); break;
+            case 'p': setActiveTool('pen'); break;
+            case 't': setActiveTool('text'); break;
+            case 'a': setActiveTool('path-select'); break;
+            case 'u': setActiveTool('rect'); break;
+            case 'h': setActiveTool('hand'); break;
+            case 'z': setActiveTool('zoom'); break;
+            case 'd': setActiveColor('#000000'); break;
+            case 'x': {
+              const currentColor = useEditorStore.getState().activeColor;
+              setActiveColor(currentColor === '#000000' ? '#ffffff' : '#000000');
+              break;
+            }
+            case '[': {
+              const { brushSize = 10 } = useEditorStore.getState();
+              useEditorStore.setState({ brushSize: Math.max(1, brushSize - 5) });
+              break;
+            }
+            case ']': {
+              const { brushSize = 10 } = useEditorStore.getState();
+              useEditorStore.setState({ brushSize: Math.min(500, brushSize + 5) });
+              break;
+            }
+          }
+        }
+
+        // Save Project (Ctrl+S)
+        if (isCtrlOrCmd && e.key.toLowerCase() === 's' && !isTyping) {
+          e.preventDefault();
+          useEditorStore.getState().exportProjectToFile();
+        }
+      };
 
     const handleKeyUp = (e) => {
       if (e.code === "Space") {

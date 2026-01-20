@@ -7,7 +7,7 @@ export default function Toolbar() {
   const [expandedGroup, setExpandedGroup] = useState(null);
 
   // Tools that are not yet fully implemented (disabled with tooltip)
-  const disabledTools = ['clone-stamp', 'healing-brush', 'patch', 'eraser', 'lasso', 'quick-select'];
+  const disabledTools = ['healing-brush', 'patch', 'lasso', 'quick-select'];
 
   // Tool groups with nested tools - cleaned up icons
   const toolGroups = [
@@ -37,9 +37,16 @@ export default function Toolbar() {
       nested: []
     },
     {
+      id: "clone",
+      primary: { id: "clone-stamp", iconClass: "ri-stamp-line", label: "Clone Stamp", shortcut: "S" },
+      nested: []
+    },
+    {
       id: "paint",
       primary: { id: "brush", iconClass: "ri-brush-fill", label: "Brush Tool", shortcut: "B" },
-      nested: []
+      nested: [
+        { id: "eraser", iconClass: "ri-eraser-fill", label: "Eraser Tool", shortcut: "E" }
+      ]
     },
     {
       id: "fill",
