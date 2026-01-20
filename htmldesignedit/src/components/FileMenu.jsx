@@ -2,10 +2,12 @@ import React, { useState } from "react";
 import { useEditorStore } from "../store/editorStore";
 import { exportStageAsBlob, exportStageToPDF, downloadBlob } from "../io/exporters";
 import { exportAsPureVectorSVG, exportAsHybridSVG } from "../io/svgExporter";
+import NewProjectDialog from "./NewProjectDialog";
 
 export default function FileMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [newDialogOpen, setNewDialogOpen] = useState(false);
   const { nodes, page, clear, pushHistory } = useEditorStore();
 
   const getStage = () => {
@@ -132,10 +134,7 @@ export default function FileMenu() {
             <button
               className="menu-item"
               onClick={() => {
-                if (confirm('Clear all layers?')) {
-                  clear();
-                  pushHistory();
-                }
+                setNewDialogOpen(true);
                 setIsOpen(false);
               }}
               style={{
@@ -376,6 +375,9 @@ export default function FileMenu() {
           </div>
         </>
       )}
+      
+      {/* New Project Dialog */}
+      {newDialogOpen && <NewProjectDialog onClose={() => setNewDialogOpen(false)} />}
     </div>
   );
 }

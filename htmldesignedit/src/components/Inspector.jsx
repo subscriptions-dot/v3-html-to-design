@@ -222,7 +222,20 @@ export default function Inspector() {
                   {(n.strokeEnabled || !!n.stroke) && (
                      <Row>
                         <div style={{ flex: 1 }}><ColorInput value={n.stroke} onChange={(v) => set({ stroke: v })} /></div>
-                        <div style={{ width: 60 }}><NumberInput min={0} value={n.strokeWidth || 0} onChange={(v) => set({ strokeWidth: v })} /></div>
+                        <div style={{ width: 60 }}>
+                          <NumberInput 
+                            min={0} 
+                            value={n.strokeWidth || 0} 
+                            onChange={(v) => {
+                              // When strokeWidth is set to 0, automatically set stroke to 'transparent'
+                              if (v === 0 || v === undefined || v === null) {
+                                set({ strokeWidth: 0, stroke: 'transparent' });
+                              } else {
+                                set({ strokeWidth: v });
+                              }
+                            }} 
+                          />
+                        </div>
                      </Row>
                   )}
                 </div>

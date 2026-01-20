@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from "react";
 
-const SAVED_SIZES_KEY = "photopea_custom_sizes";
+const SAVED_SIZES_KEY = "webcanvas_custom_sizes";
 
 const defaultPresets = [
   { label: "Instagram Portrait 1080×1350", w: 1080, h: 1350 },

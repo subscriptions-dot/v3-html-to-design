@@ -1,0 +1,7 @@
+{
+  "projectId": "9ae335b0-5e00-4b7d-aaaf-141965fcbc88",
+  "createdAt": 1737331200000,
+  "startupCommands": [
+    "cd htmldesignedit && npm run dev"
+  ]
+}

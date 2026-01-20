@@ -25,6 +25,16 @@ export const useEditorStore = create((set, get) => ({
     })),
   clear: () => set({ nodes: [], selectedIds: [] }),
   
+  createNewProject: (width, height, background = '#ffffff', name = 'New Project') => {
+    set({ 
+      nodes: [], 
+      selectedIds: [],
+      page: { width, height, background },
+      history: [],
+      hPtr: -1
+    });
+  },
+  
   // Tools
   activeTool: 'select', // 'select', 'crop', 'text', etc.
   setActiveTool: (tool) => set({ activeTool: tool }),

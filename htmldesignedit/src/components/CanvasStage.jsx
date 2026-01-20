@@ -1,5 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Stage, Layer, Rect, Circle, Text, Line, Image as KonvaImage, Transformer, Group, Star, RegularPolygon, Arrow, Path } from "react-konva";
+import {
+  Stage,
+  Layer,
+  Rect,
+  Circle,
+  Text,
+  Line,
+  Image as KonvaImage,
+  Transformer,
+  Group,
+  Star,
+  RegularPolygon,
+  Arrow,
+  Path,
+} from "react-konva";
 import Konva from "konva";
 import useImage from "use-image";
 import { nanoid } from "nanoid";
@@ -15,11 +29,10 @@ import { MagicWandTool } from "../tools/MagicWandTool";
 import { QuickSelectionTool } from "../tools/QuickSelectionTool";
 import { PenTool } from "../tools/PenTool";
 
-
-
 // Helper function to apply filters to a node
 const applyFiltersToNode = (nodeFilters) => {
-  if (!nodeFilters || Object.keys(nodeFilters).length === 0) return { filters: [], filterConfig: {} };
+  if (!nodeFilters || Object.keys(nodeFilters).length === 0)
+    return { filters: [], filterConfig: {} };
 
   const filters = [];
   const filterConfig = {};
@@ -65,22 +78,22 @@ const applyFiltersToNode = (nodeFilters) => {
   }
 
   if (nodeFilters.levels !== undefined && nodeFilters.levels !== 1) {
-     // Mapping 'Levels' to Posterize for now as it's a discrete level adjustment
-     filters.push(Konva.Filters.Posterize);
-     filterConfig.levels = Math.max(1, Math.round(nodeFilters.levels)); // 1-255? Konva Posterize is 0-1 or 1-255? 
-     // Konva Posterize: levels (number) between 0 and 1 // Wait, commonly it's 255 steps. 
-     // Let's assume Konva Posterize takes 0-1 float where 1 is full depth?
-     // Actually Konva Docs say: "levels" - number of levels.
-     // My slider is 0.1 to 5? That was for Gamma.
-     // If I want Gamma, I need a custom filter.
-     // Let's change 'levels' in UI to 'Posterize' (1-20) and use it here.
-     // For now, I'll use the slider value (0.1-5) -> multiply?
-     // Let's assume user wants 'Gamma'. Konva doesn't have Gamma standard.
-     // I'll swap to Posterize in UI next step if needed.
-     // But wait, I can define a custom Gamma filter!
-     // Let's do that? No, risk of crash.
-     // Let's just use Posterize and update the UI to match.
-     filterConfig.levels = nodeFilters.levels; // If using Posterize, should be integer.
+    // Mapping 'Levels' to Posterize for now as it's a discrete level adjustment
+    filters.push(Konva.Filters.Posterize);
+    filterConfig.levels = Math.max(1, Math.round(nodeFilters.levels)); // 1-255? Konva Posterize is 0-1 or 1-255?
+    // Konva Posterize: levels (number) between 0 and 1 // Wait, commonly it's 255 steps.
+    // Let's assume Konva Posterize takes 0-1 float where 1 is full depth?
+    // Actually Konva Docs say: "levels" - number of levels.
+    // My slider is 0.1 to 5? That was for Gamma.
+    // If I want Gamma, I need a custom filter.
+    // Let's change 'levels' in UI to 'Posterize' (1-20) and use it here.
+    // For now, I'll use the slider value (0.1-5) -> multiply?
+    // Let's assume user wants 'Gamma'. Konva doesn't have Gamma standard.
+    // I'll swap to Posterize in UI next step if needed.
+    // But wait, I can define a custom Gamma filter!
+    // Let's do that? No, risk of crash.
+    // Let's just use Posterize and update the UI to match.
+    filterConfig.levels = nodeFilters.levels; // If using Posterize, should be integer.
   }
 
   return { filters, filterConfig };
@@ -113,61 +126,87 @@ const applyLayerEffects = (layerEffects) => {
 };
 
 // Separate component for Image to use hooks correctly
-function ImgNode({ n, onSelect, onDragEnd, onTransformEnd, draggableOverride }) {
+function ImgNode({
+  n,
+  onSelect,
+  onDragEnd,
+  onTransformEnd,
+  draggableOverride,
+}) {
   const [img] = useImage(n.src, "anonymous");
   const imageRef = useRef(null);
-  
+
   // Calculate Filters & Effects
-  const { filters, filterConfig } = useMemo(() => applyFiltersToNode(n.filters), [n.filters]);
-  const effectProps = useMemo(() => applyLayerEffects(n.layerEffects), [n.layerEffects]);
+  const { filters, filterConfig } = useMemo(
+    () => applyFiltersToNode(n.filters),
+    [n.filters],
+  );
+  const effectProps = useMemo(
+    () => applyLayerEffects(n.layerEffects),
+    [n.layerEffects],
+  );
 
   // Split effects: Shadow on Group (to avoid cache clipping), Stroke on Image
   // Also apply direct shadow properties from node (e.g. from PSD import)
   const groupProps = {
-      shadowColor: effectProps.shadowColor || n.shadowColor,
-      shadowBlur: effectProps.shadowBlur || n.shadowBlur,
-      shadowOffsetX: effectProps.shadowOffsetX || n.shadowOffsetX,
-      shadowOffsetY: effectProps.shadowOffsetY || n.shadowOffsetY,
-      shadowOpacity: effectProps.shadowOpacity || n.shadowOpacity,
-      shadowEnabled: !!(effectProps.shadowColor || n.shadowEnabled || n.shadowColor)
+    shadowColor: effectProps.shadowColor || n.shadowColor,
+    shadowBlur: effectProps.shadowBlur || n.shadowBlur,
+    shadowOffsetX: effectProps.shadowOffsetX || n.shadowOffsetX,
+    shadowOffsetY: effectProps.shadowOffsetY || n.shadowOffsetY,
+    shadowOpacity: effectProps.shadowOpacity || n.shadowOpacity,
+    shadowEnabled: !!(
+      effectProps.shadowColor ||
+      n.shadowEnabled ||
+      n.shadowColor
+    ),
   };
 
-  const imageProps = {
-      stroke: effectProps.stroke || n.stroke,
-      strokeWidth: effectProps.strokeWidth || n.strokeWidth
-  };
+  const strokeColor = effectProps.stroke || n.stroke;
+  const strokeWidth = effectProps.strokeWidth || n.strokeWidth;
+  const imageProps = {};
+  // Only apply stroke if stroke color exists (not null) AND strokeWidth > 0
+  if (strokeColor && strokeWidth && strokeWidth > 0) {
+    imageProps.stroke = strokeColor;
+    imageProps.strokeWidth = strokeWidth;
+  }
 
   // Caching for Filters (Debounced)
   useEffect(() => {
     const timer = setTimeout(() => {
-        if (img && imageRef.current) {
+      if (img && imageRef.current) {
         if (filters && filters.length > 0) {
-            // Cache is required for filters
-            // We cache at the image size
-            imageRef.current.cache({
-                pixelRatio: 2
-            });
+          // Cache is required for filters
+          // We cache at the image size
+          imageRef.current.cache({
+            pixelRatio: 2,
+          });
         } else {
-            imageRef.current.clearCache();
+          imageRef.current.clearCache();
         }
         imageRef.current.getLayer()?.batchDraw();
-        }
+      }
     }, 100);
     return () => clearTimeout(timer);
   }, [img, filters, filterConfig, n.w, n.h, imageProps]); // Depend on image props using filters/stroke
 
   if (!img) return null;
-  
-  const isDraggable = draggableOverride !== undefined ? draggableOverride : !n.locked;
+
+  const isDraggable =
+    draggableOverride !== undefined ? draggableOverride : !n.locked;
 
   // Calculate crop properties for Konva
   const cropProps = {};
-  if (n.cropX !== undefined || n.cropY !== undefined || n.cropWidth || n.cropHeight) {
+  if (
+    n.cropX !== undefined ||
+    n.cropY !== undefined ||
+    n.cropWidth ||
+    n.cropHeight
+  ) {
     cropProps.crop = {
       x: n.cropX || 0,
       y: n.cropY || 0,
       width: n.cropWidth || img.naturalWidth || img.width,
-      height: n.cropHeight || img.naturalHeight || img.height
+      height: n.cropHeight || img.naturalHeight || img.height,
     };
   }
 
@@ -211,47 +250,79 @@ function ImgNode({ n, onSelect, onDragEnd, onTransformEnd, draggableOverride }) 
 }
 
 // Generic Shape Node with Caching Support (for Rect, Circle, etc.)
-function GenericShapeNode({ n, ShapeComponent, shapeProps, onSelect, onDragEnd, onTransformEnd, draggableOverride }) {
+function GenericShapeNode({
+  n,
+  ShapeComponent,
+  shapeProps,
+  onSelect,
+  onDragEnd,
+  onTransformEnd,
+  draggableOverride,
+}) {
   const nodeRef = useRef(null);
-  
+
   // Calculate Filters & Effects
-  const { filters, filterConfig } = useMemo(() => applyFiltersToNode(n.filters), [n.filters]);
-  const effectProps = useMemo(() => applyLayerEffects(n.layerEffects), [n.layerEffects]);
+  const { filters, filterConfig } = useMemo(
+    () => applyFiltersToNode(n.filters),
+    [n.filters],
+  );
+  const effectProps = useMemo(
+    () => applyLayerEffects(n.layerEffects),
+    [n.layerEffects],
+  );
 
   // Split effects: Shadow on Group, Stroke on Shape
   // Also apply direct shadow properties from node (e.g. from PSD import)
   const groupProps = {
-      shadowColor: effectProps.shadowColor || n.shadowColor,
-      shadowBlur: effectProps.shadowBlur || n.shadowBlur,
-      shadowOffsetX: effectProps.shadowOffsetX || n.shadowOffsetX,
-      shadowOffsetY: effectProps.shadowOffsetY || n.shadowOffsetY,
-      shadowOpacity: effectProps.shadowOpacity || n.shadowOpacity,
-      shadowEnabled: !!(effectProps.shadowColor || n.shadowEnabled || n.shadowColor)
+    shadowColor: effectProps.shadowColor || n.shadowColor,
+    shadowBlur: effectProps.shadowBlur || n.shadowBlur,
+    shadowOffsetX: effectProps.shadowOffsetX || n.shadowOffsetX,
+    shadowOffsetY: effectProps.shadowOffsetY || n.shadowOffsetY,
+    shadowOpacity: effectProps.shadowOpacity || n.shadowOpacity,
+    shadowEnabled: !!(
+      effectProps.shadowColor ||
+      n.shadowEnabled ||
+      n.shadowColor
+    ),
   };
 
-  const internalProps = {
-      stroke: effectProps.stroke || n.stroke,
-      strokeWidth: effectProps.strokeWidth || n.strokeWidth
-  };
+  const strokeColor = effectProps.stroke || n.stroke;
+  const strokeWidth = effectProps.strokeWidth || n.strokeWidth;
+  const internalProps = {};
+  // Only apply stroke if stroke color exists (not null) AND strokeWidth > 0
+  if (strokeColor && strokeWidth && strokeWidth > 0) {
+    internalProps.stroke = strokeColor;
+    internalProps.strokeWidth = strokeWidth;
+  }
 
   // Caching for Filters (Debounced)
   useEffect(() => {
     const timer = setTimeout(() => {
-        if (nodeRef.current) {
+      if (nodeRef.current) {
         if (filters && filters.length > 0) {
-            nodeRef.current.cache({
-                pixelRatio: 2
-            });
+          nodeRef.current.cache({
+            pixelRatio: 2,
+          });
         } else {
-            nodeRef.current.clearCache();
+          nodeRef.current.clearCache();
         }
         nodeRef.current.getLayer()?.batchDraw();
-        }
+      }
     }, 100); // 100ms debounce
     return () => clearTimeout(timer);
-  }, [filters, filterConfig, n.w, n.h, n.width, n.height, n.radius, internalProps]);
+  }, [
+    filters,
+    filterConfig,
+    n.w,
+    n.h,
+    n.width,
+    n.height,
+    n.radius,
+    internalProps,
+  ]);
 
-  const isDraggable = draggableOverride !== undefined ? draggableOverride : !n.locked;
+  const isDraggable =
+    draggableOverride !== undefined ? draggableOverride : !n.locked;
 
   return (
     <Group
@@ -296,8 +367,37 @@ function useSize(ref) {
 export default function CanvasStage({ stageRef }) {
   const wrapRef = useRef(null);
   const { w: vw, h: vh } = useSize(wrapRef);
-  const { page, nodes, selectedIds, setSelected, toggleSelection, updateNode, removeNode, addNode, pushHistory, undo, redo, activeTool, setActiveTool, copy, paste, gridEnabled, snapEnabled, gridSize,
-    rulersEnabled, toggleRulers, guidesEnabled, toggleGuides, guidesLocked, toggleGuidesLock, guides, addGuide, updateGuide, removeGuide, clearGuides, activeColor
+  const {
+    page,
+    nodes,
+    selectedIds,
+    setSelected,
+    toggleSelection,
+    updateNode,
+    removeNode,
+    addNode,
+    pushHistory,
+    undo,
+    redo,
+    activeTool,
+    setActiveTool,
+    copy,
+    paste,
+    gridEnabled,
+    snapEnabled,
+    gridSize,
+    rulersEnabled,
+    toggleRulers,
+    guidesEnabled,
+    toggleGuides,
+    guidesLocked,
+    toggleGuidesLock,
+    guides,
+    addGuide,
+    updateGuide,
+    removeGuide,
+    clearGuides,
+    activeColor,
   } = useEditorStore();
   const trRef = useRef(null);
   // Tool instances (following PhotoDemon's pattern)
@@ -309,19 +409,16 @@ export default function CanvasStage({ stageRef }) {
   const cloneStampToolRef = useRef(new CloneStampTool());
   const magicWandToolRef = useRef(new MagicWandTool());
   const quickSelectionToolRef = useRef(new QuickSelectionTool()); // Initialize Text Tool
-  
-
-
 
   // Update Transformer on selection change
   useEffect(() => {
     if (trRef.current && stageRef.current) {
-        const nodesToTransform = selectedIds
-            .map(id => stageRef.current.findOne(`#node-${id}`))
-            .filter(node => node);
-            
-        trRef.current.nodes(nodesToTransform);
-        trRef.current.getLayer()?.batchDraw();
+      const nodesToTransform = selectedIds
+        .map((id) => stageRef.current.findOne(`#node-${id}`))
+        .filter((node) => node);
+
+      trRef.current.nodes(nodesToTransform);
+      trRef.current.getLayer()?.batchDraw();
     }
   }, [selectedIds, nodes]);
 
@@ -331,21 +428,27 @@ export default function CanvasStage({ stageRef }) {
   // Selection Overlay State (Pixel Mask for Magic Wand)
   const [selectionOverlay, setSelectionOverlay] = useState(null); // Canvas element
 
-  const selectedNode = useMemo(() => selectedIds.length === 1 ? nodes.find((n) => n.id === selectedIds[0]) : null, [nodes, selectedIds]);
+  const selectedNode = useMemo(
+    () =>
+      selectedIds.length === 1
+        ? nodes.find((n) => n.id === selectedIds[0])
+        : null,
+    [nodes, selectedIds],
+  );
 
   // Inline Text Editing State
   const [editingTextId, setEditingTextId] = useState(null);
-  const [editingTextValue, setEditingTextValue] = useState('');
-  const [originalTextValue, setOriginalTextValue] = useState('');
+  const [editingTextValue, setEditingTextValue] = useState("");
+  const [originalTextValue, setOriginalTextValue] = useState("");
   const textInputRef = useRef(null);
-  const isCancelledRef = useRef(false);  // Tracks if session was cancelled
+  const isCancelledRef = useRef(false); // Tracks if session was cancelled
 
   // Handle double-click on text to edit
   const handleTextDblClick = (node) => {
-    isCancelledRef.current = false;  // Reset for new editing session
+    isCancelledRef.current = false; // Reset for new editing session
     setEditingTextId(node.id);
-    setEditingTextValue(node.text || '');
-    setOriginalTextValue(node.text || '');
+    setEditingTextValue(node.text || "");
+    setOriginalTextValue(node.text || "");
   };
 
   // Save edited text - only if not cancelled
@@ -357,24 +460,28 @@ export default function CanvasStage({ stageRef }) {
     const currentEditingId = editingTextId;
     const currentValue = editingTextValue;
     const originalValue = originalTextValue;
-    
+
     // Clear state first
     setEditingTextId(null);
-    setEditingTextValue('');
-    setOriginalTextValue('');
-    
+    setEditingTextValue("");
+    setOriginalTextValue("");
+
     // Only update if there was a change
     if (currentEditingId && currentValue !== originalValue) {
-      updateNode(currentEditingId, { text: currentValue }, { withHistory: true });
+      updateNode(
+        currentEditingId,
+        { text: currentValue },
+        { withHistory: true },
+      );
     }
   };
 
   // Cancel text editing - do NOT save any changes
   const handleTextEditCancel = () => {
-    isCancelledRef.current = true;  // Mark session as cancelled
+    isCancelledRef.current = true; // Mark session as cancelled
     setEditingTextId(null);
-    setEditingTextValue('');
-    setOriginalTextValue('');
+    setEditingTextValue("");
+    setOriginalTextValue("");
     // The blur event will fire but handleTextEditSave will skip due to isCancelledRef
   };
 
@@ -391,102 +498,130 @@ export default function CanvasStage({ stageRef }) {
 
   // Initialize Crop Rect when tool activates
   useEffect(() => {
-    if (activeTool === 'crop' && selectedNode && selectedNode.type === 'image') {
-       // Always start with full display size for simplicity
-       setCropRect({
-           x: 0,
-           y: 0,
-           width: selectedNode.w,
-           height: selectedNode.h
-       });
+    if (
+      activeTool === "crop" &&
+      selectedNode &&
+      selectedNode.type === "image"
+    ) {
+      // Always start with full display size for simplicity
+      setCropRect({
+        x: 0,
+        y: 0,
+        width: selectedNode.w,
+        height: selectedNode.h,
+      });
     } else {
-        setCropRect(null);
+      setCropRect(null);
     }
   }, [activeTool, selectedNode]);
 
   // Crop Shortcuts
   useEffect(() => {
-      const handleKeys = (e) => {
-          // Toggle Crop Tool (C)
-          if (e.key.toLowerCase() === 'c' && !e.repeat && document.activeElement.tagName !== 'INPUT') {
-              if (activeTool === 'crop') setActiveTool('select');
-              else if (selectedIds.length === 1 && nodes.find(n => n.id === selectedIds[0])?.type === 'image') {
-                  setActiveTool('crop');
-              }
-          }
-          // Apply Crop (Enter)
-          if (e.key === 'Enter' && activeTool === 'crop' && cropRect && selectedNode) {
-              const stage = stageRef.current;
-              // Find the Konva Node (Group)
-              const groupNode = stage?.findOne(`#node-${selectedNode.id}`);
-              // Find the inner Image node
-              const imageNode = groupNode?.findOne('Image'); 
-              
-              if (imageNode) {
-                  const nativeImg = imageNode.image();
-                  if (nativeImg) {
-                      // Calculate Ratios: (Source Dimension) / (Display Dimension)
-                      const currentDisplayWidth = selectedNode.w;
-                      const currentDisplayHeight = selectedNode.h;
-                      
-                      // Source Window Dimensions
-                      const sourceW = selectedNode.cropWidth || nativeImg.naturalWidth;
-                      const sourceH = selectedNode.cropHeight || nativeImg.naturalHeight;
-                      
-                      const ratioX = sourceW / currentDisplayWidth;
-                      const ratioY = sourceH / currentDisplayHeight;
-                      
-                      // Calculate New Crop relative to Source Image
-                      const finalCropX = (selectedNode.cropX || 0) + (cropRect.x * ratioX);
-                      const finalCropY = (selectedNode.cropY || 0) + (cropRect.y * ratioY);
-                      const finalCropW = cropRect.width * ratioX;
-                      const finalCropH = cropRect.height * ratioY;
-                      
-                      updateNode(selectedNode.id, {
-                          cropX: finalCropX,
-                          cropY: finalCropY,
-                          cropWidth: finalCropW,
-                          cropHeight: finalCropH,
-                          w: cropRect.width, // Reset display size to visual crop size
-                          h: cropRect.height,
-                      }, { withHistory: true });
-                      
-                      setActiveTool('select');
-                  }
-              }
-          }
-          // Cancel Crop (Esc)
-          if (e.key === 'Escape' && activeTool === 'crop') {
-              setActiveTool('select');
-          }
+    const handleKeys = (e) => {
+      // Toggle Crop Tool (C)
+      if (
+        e.key.toLowerCase() === "c" &&
+        !e.repeat &&
+        document.activeElement.tagName !== "INPUT"
+      ) {
+        if (activeTool === "crop") setActiveTool("select");
+        else if (
+          selectedIds.length === 1 &&
+          nodes.find((n) => n.id === selectedIds[0])?.type === "image"
+        ) {
+          setActiveTool("crop");
+        }
+      }
+      // Apply Crop (Enter)
+      if (
+        e.key === "Enter" &&
+        activeTool === "crop" &&
+        cropRect &&
+        selectedNode
+      ) {
+        const stage = stageRef.current;
+        // Find the Konva Node (Group)
+        const groupNode = stage?.findOne(`#node-${selectedNode.id}`);
+        // Find the inner Image node
+        const imageNode = groupNode?.findOne("Image");
 
-          // Finish Pen Path (Enter/Esc)
-          if ((e.key === 'Enter' || e.key === 'Escape') && activeTool === 'pen') {
-               const penTool = penToolRef.current;
-               
-               if (e.key === 'Escape') {
-                   // Cancel path
-                   penTool.cancel();
-                   setPenToolState(null);
-               } else if (e.key === 'Enter') {
-                   // Finish path as open path
-                   if (penTool.points.length >= 2) {
-                       const pathNode = penTool.createPathNode();
-                       if (pathNode) {
-                           const { addNodes } = useEditorStore.getState();
-                           addNodes([pathNode]);
-                           pushHistory();
-                       }
-                   }
-                   penTool.reset();
-                   setPenToolState(null);
-               }
-               setActiveTool('select');
+        if (imageNode) {
+          const nativeImg = imageNode.image();
+          if (nativeImg) {
+            // Calculate Ratios: (Source Dimension) / (Display Dimension)
+            const currentDisplayWidth = selectedNode.w;
+            const currentDisplayHeight = selectedNode.h;
+
+            // Source Window Dimensions
+            const sourceW = selectedNode.cropWidth || nativeImg.naturalWidth;
+            const sourceH = selectedNode.cropHeight || nativeImg.naturalHeight;
+
+            const ratioX = sourceW / currentDisplayWidth;
+            const ratioY = sourceH / currentDisplayHeight;
+
+            // Calculate New Crop relative to Source Image
+            const finalCropX = (selectedNode.cropX || 0) + cropRect.x * ratioX;
+            const finalCropY = (selectedNode.cropY || 0) + cropRect.y * ratioY;
+            const finalCropW = cropRect.width * ratioX;
+            const finalCropH = cropRect.height * ratioY;
+
+            updateNode(
+              selectedNode.id,
+              {
+                cropX: finalCropX,
+                cropY: finalCropY,
+                cropWidth: finalCropW,
+                cropHeight: finalCropH,
+                w: cropRect.width, // Reset display size to visual crop size
+                h: cropRect.height,
+              },
+              { withHistory: true },
+            );
+
+            setActiveTool("select");
           }
-      };
-      window.addEventListener('keydown', handleKeys);
-      return () => window.removeEventListener('keydown', handleKeys);
-  }, [activeTool, cropRect, selectedNode, nodes, selectedIds, setActiveTool, updateNode]);
+        }
+      }
+      // Cancel Crop (Esc)
+      if (e.key === "Escape" && activeTool === "crop") {
+        setActiveTool("select");
+      }
+
+      // Finish Pen Path (Enter/Esc)
+      if ((e.key === "Enter" || e.key === "Escape") && activeTool === "pen") {
+        const penTool = penToolRef.current;
+
+        if (e.key === "Escape") {
+          // Cancel path
+          penTool.cancel();
+          setPenToolState(null);
+        } else if (e.key === "Enter") {
+          // Finish path as open path
+          if (penTool.points.length >= 2) {
+            const pathNode = penTool.createPathNode();
+            if (pathNode) {
+              const { addNodes } = useEditorStore.getState();
+              addNodes([pathNode]);
+              pushHistory();
+            }
+          }
+          penTool.reset();
+          setPenToolState(null);
+        }
+        setActiveTool("select");
+      }
+    };
+    window.addEventListener("keydown", handleKeys);
+    return () => window.removeEventListener("keydown", handleKeys);
+  }, [
+    activeTool,
+    cropRect,
+    selectedNode,
+    nodes,
+    selectedIds,
+    setActiveTool,
+    updateNode,
+  ]);
 
   // View State (Zoom/Pan)
   const [viewState, setViewState] = useState({ scale: 1, x: 0, y: 0 });
@@ -513,7 +648,7 @@ export default function CanvasStage({ stageRef }) {
 
   // Force reset interaction on major page change (import)
   useEffect(() => {
-     setHasUserInteracted(false);
+    setHasUserInteracted(false);
   }, [page.width, page.height, nodes.length]);
 
   // Space Key State for Panning
@@ -524,43 +659,46 @@ export default function CanvasStage({ stageRef }) {
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      const isTyping = document.activeElement && 
-                       (document.activeElement.tagName === 'INPUT' || 
-                        document.activeElement.tagName === 'TEXTAREA');
+      const isTyping =
+        document.activeElement &&
+        (document.activeElement.tagName === "INPUT" ||
+          document.activeElement.tagName === "TEXTAREA");
       const isCtrlOrCmd = e.ctrlKey || e.metaKey;
 
       // Rulers & Guides Shortcuts
-      if (isCtrlOrCmd && e.key.toLowerCase() === 'r') {
-          e.preventDefault();
-          toggleRulers();
+      if (isCtrlOrCmd && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        toggleRulers();
       }
-      if (isCtrlOrCmd && e.key === ';') {
-          e.preventDefault();
-          if (e.altKey) {
-              toggleGuidesLock();
-          } else {
-              toggleGuides();
-          }
+      if (isCtrlOrCmd && e.key === ";") {
+        e.preventDefault();
+        if (e.altKey) {
+          toggleGuidesLock();
+        } else {
+          toggleGuides();
+        }
       }
 
       // Duplicate (Cmd+D)
-      if (isCtrlOrCmd && e.key === 'd' && !isTyping && selectedIds.length > 0) {
+      if (isCtrlOrCmd && e.key === "d" && !isTyping && selectedIds.length > 0) {
         e.preventDefault();
         const { addNodes, setSelected } = useEditorStore.getState();
         // const { nanoid } = require('nanoid'); // Removed invalid require
-        const duplicates = selectedIds.map(id => {
-          const node = nodes.find(n => n.id === id);
-          if (!node) return null;
-          const newId = nanoid();
-          return {
-            ...JSON.parse(JSON.stringify(node)),
-            id: newId,
-            x: node.x + 15,
-            y: node.y + 15,
-            name: node.name + ' copy'
-          };
-        }).filter(Boolean);
-        
+        const duplicates = selectedIds
+          .map((id) => {
+            const node = nodes.find((n) => n.id === id);
+            if (!node) return null;
+            const newId = nanoid();
+            return {
+              ...JSON.parse(JSON.stringify(node)),
+              id: newId,
+              x: node.x + 15,
+              y: node.y + 15,
+              name: node.name + " copy",
+            };
+          })
+          .filter(Boolean);
+
         if (duplicates.length > 0) {
           addNodes(duplicates);
           setSelected(duplicates[0].id);
@@ -570,45 +708,63 @@ export default function CanvasStage({ stageRef }) {
       }
 
       // Copy (Ctrl+C / Cmd+C)
-      if (isCtrlOrCmd && e.key.toLowerCase() === 'c' && !isTyping && selectedIds.length > 0) {
+      if (
+        isCtrlOrCmd &&
+        e.key.toLowerCase() === "c" &&
+        !isTyping &&
+        selectedIds.length > 0
+      ) {
         e.preventDefault();
         copy();
       }
-      
+
       // Paste (Ctrl+V / Cmd+V)
-      if (isCtrlOrCmd && e.key.toLowerCase() === 'v' && !isTyping) {
+      if (isCtrlOrCmd && e.key.toLowerCase() === "v" && !isTyping) {
         e.preventDefault();
         paste(); // paste() already calls pushHistory() internally
       }
 
       // Undo (Ctrl+Z / Cmd+Z)
-      if (isCtrlOrCmd && e.key.toLowerCase() === 'z' && !e.shiftKey && !isTyping) {
+      if (
+        isCtrlOrCmd &&
+        e.key.toLowerCase() === "z" &&
+        !e.shiftKey &&
+        !isTyping
+      ) {
         e.preventDefault();
         undo();
       }
 
       // Redo (Ctrl+Shift+Z / Cmd+Shift+Z or Ctrl+Y / Cmd+Y)
-      if ((isCtrlOrCmd && e.key.toLowerCase() === 'z' && e.shiftKey && !isTyping) ||
-          (isCtrlOrCmd && e.key.toLowerCase() === 'y' && !isTyping)) {
+      if (
+        (isCtrlOrCmd &&
+          e.key.toLowerCase() === "z" &&
+          e.shiftKey &&
+          !isTyping) ||
+        (isCtrlOrCmd && e.key.toLowerCase() === "y" && !isTyping)
+      ) {
         e.preventDefault();
         redo();
       }
 
       // Delete selected layer (Delete or Backspace)
-      if ((e.key === "Delete" || e.key === "Backspace") && selectedIds.length > 0) {        
+      if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        selectedIds.length > 0
+      ) {
         if (!isTyping) {
           e.preventDefault();
-          selectedIds.forEach(id => removeNode(id));
+          selectedIds.forEach((id) => removeNode(id));
           setSelected(null);
           pushHistory();
         }
       }
-      
+
       // Space key for Panning
-      if (e.code === "Space" && !e.repeat) {        
+      if (e.code === "Space" && !e.repeat) {
         if (!isTyping) {
-           e.preventDefault(); // Prevent scrolling
-           setIsSpacePressed(true);
+          e.preventDefault(); // Prevent scrolling
+          setIsSpacePressed(true);
         }
       }
     };
@@ -628,7 +784,6 @@ export default function CanvasStage({ stageRef }) {
     };
   }, [selectedIds, removeNode, setSelected, pushHistory, nodes]);
 
-
   // Zoom / Pan Handler (Wheel)
   const handleWheel = (e) => {
     e.evt.preventDefault();
@@ -645,7 +800,7 @@ export default function CanvasStage({ stageRef }) {
         x: (pointer.x - viewState.x) / oldScale,
         y: (pointer.y - viewState.y) / oldScale,
       };
-      
+
       const scaleBy = 1.1;
       const direction = e.evt.deltaY > 0 ? -1 : 1;
       const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy;
@@ -657,13 +812,13 @@ export default function CanvasStage({ stageRef }) {
       };
 
       setViewState({ scale: clampedScale, ...newPos });
-    } 
+    }
     // PAN (Wheel only - if not pressing space)
     else {
-      setViewState(prev => ({
+      setViewState((prev) => ({
         ...prev,
         x: prev.x - e.evt.deltaX,
-       y: prev.y - e.evt.deltaY
+        y: prev.y - e.evt.deltaY,
       }));
     }
   };
@@ -681,12 +836,14 @@ export default function CanvasStage({ stageRef }) {
 
   // Determine Cursor Style
   const cursorStyle = useMemo(() => {
-     if (isPanning || activeTool === 'hand') return isPanning ? 'grabbing' : 'grab';
-     if (activeTool === 'zoom') return viewState.scale < 4 ? 'zoom-in' : 'zoom-out'; // Simplified
-     if (activeTool === 'select') return 'default';
-     if (activeTool === 'text') return 'text';
-     if (activeTool === 'pen') return 'crosshair';
-     return 'crosshair';
+    if (isPanning || activeTool === "hand")
+      return isPanning ? "grabbing" : "grab";
+    if (activeTool === "zoom")
+      return viewState.scale < 4 ? "zoom-in" : "zoom-out"; // Simplified
+    if (activeTool === "select") return "default";
+    if (activeTool === "text") return "text";
+    if (activeTool === "pen") return "crosshair";
+    return "crosshair";
   }, [activeTool, isPanning, viewState.scale]);
 
   // Mouse Handlers
@@ -694,45 +851,50 @@ export default function CanvasStage({ stageRef }) {
   const handleMouseDown = (e) => {
     // Track that mouse button is pressed
     setIsMouseDown(true);
-    
+
     // 1. Hand Tool / Spacebar Panning (Priority 1)
-    if (activeTool === 'hand' || isSpacePressed) {
+    if (activeTool === "hand" || isSpacePressed) {
       setIsPanning(true);
       lastPanPosition.current = { x: e.evt.clientX, y: e.evt.clientY };
-      return; 
+      return;
     }
 
     // 2. Zoom Tool
-    if (activeTool === 'zoom') {
-       const stage = e.target.getStage();
-       const pointer = stage.getPointerPosition();
-       const oldScale = viewState.scale;
-       const scaleBy = 1.2;
-       // Alt key to zoom out
-       const newScale = e.evt.altKey ? oldScale / scaleBy : oldScale * scaleBy;
-       const clampedScale = Math.max(0.05, Math.min(10, newScale));
+    if (activeTool === "zoom") {
+      const stage = e.target.getStage();
+      const pointer = stage.getPointerPosition();
+      const oldScale = viewState.scale;
+      const scaleBy = 1.2;
+      // Alt key to zoom out
+      const newScale = e.evt.altKey ? oldScale / scaleBy : oldScale * scaleBy;
+      const clampedScale = Math.max(0.05, Math.min(10, newScale));
 
-       const mousePointTo = {
-          x: (pointer.x - viewState.x) / oldScale,
-          y: (pointer.y - viewState.y) / oldScale,
-       };
-       const newPos = {
-          x: pointer.x - mousePointTo.x * clampedScale,
-          y: pointer.y - mousePointTo.y * clampedScale,
-       };
-       setViewState({ scale: clampedScale, ...newPos });
-       return;
+      const mousePointTo = {
+        x: (pointer.x - viewState.x) / oldScale,
+        y: (pointer.y - viewState.y) / oldScale,
+      };
+      const newPos = {
+        x: pointer.x - mousePointTo.x * clampedScale,
+        y: pointer.y - mousePointTo.y * clampedScale,
+      };
+      setViewState({ scale: clampedScale, ...newPos });
+      return;
     }
 
     const stage = e.target.getStage();
     const ptr = stage.getRelativePointerPosition();
-    
+
     // 3. Text Tool - Create or select text layers
-    if (activeTool === 'text') {
+    if (activeTool === "text") {
       const textTool = textToolRef.current;
-      const visibleLayers = nodes.filter(n => n.visible && !n.locked);
-      const { addNodes: addNodesAction, setSelected: setSelectedAction, pushHistory: pushHistoryAction, activeColor: currentColor } = useEditorStore.getState();
-      
+      const visibleLayers = nodes.filter((n) => n.visible && !n.locked);
+      const {
+        addNodes: addNodesAction,
+        setSelected: setSelectedAction,
+        pushHistory: pushHistoryAction,
+        activeColor: currentColor,
+      } = useEditorStore.getState();
+
       const result = textTool.handleMouseDown(
         ptr.x,
         ptr.y,
@@ -742,123 +904,136 @@ export default function CanvasStage({ stageRef }) {
           const newId = nanoid();
           const newTextLayer = {
             id: newId,
-            type: 'text',
+            type: "text",
             x: x,
             y: y,
-            text: 'Type Here',
+            text: "Type Here",
             fontSize: 20,
             width: 200,
-            fontFamily: 'Inter',
-            fill: currentColor || '#000000',
+            fontFamily: "Inter",
+            fill: currentColor || "#000000",
             visible: true,
             locked: false,
-            opacity: 1
+            opacity: 1,
           };
           addNodesAction([newTextLayer]);
           setSelectedAction(newId);
           pushHistoryAction();
-          
+
           // Trigger inline editing for the new text
           setEditingTextId(newId);
-          setEditingTextValue('Type Here');
-          
+          setEditingTextValue("Type Here");
+
           return newTextLayer;
         },
         // Select layer callback
         (layerId) => {
           setSelectedAction(layerId);
           // When clicking existing text, enter edit mode
-          const textNode = nodes.find(n => n.id === layerId);
+          const textNode = nodes.find((n) => n.id === layerId);
           if (textNode) {
             setEditingTextId(layerId);
-            setEditingTextValue(textNode.text || '');
+            setEditingTextValue(textNode.text || "");
           }
-        }
+        },
       );
-      
+
       return; // Don't process other tools
     }
 
     // Eyedropper Tool - Sample color from canvas
-    if (activeTool === 'eyedropper') {
+    if (activeTool === "eyedropper") {
       e.cancelBubble = true;
-      
+
       // FINAL FIX: Sample from STAGE (all layers + shapes), not just base Layer
       const stage = stageRef.current;
       if (!stage) return;
-      
+
       try {
         // Get composite image of ENTIRE stage (all layers, all shapes)
         const dataURL = stage.toDataURL();
         const img = new Image();
-        
+
         img.onload = () => {
           // Create temp canvas for pixel sampling
-          const tempCanvas = document.createElement('canvas');
+          const tempCanvas = document.createElement("canvas");
           tempCanvas.width = stage.width();
           tempCanvas.height = stage.height();
-          const tempCtx = tempCanvas.getContext('2d');
+          const tempCtx = tempCanvas.getContext("2d");
           tempCtx.drawImage(img, 0, 0);
-          
+
           // Sample pixel at exact coordinates
-          const pixel = tempCtx.getImageData(Math.round(ptr.x), Math.round(ptr.y), 1, 1).data;
+          const pixel = tempCtx.getImageData(
+            Math.round(ptr.x),
+            Math.round(ptr.y),
+            1,
+            1,
+          ).data;
           const rgba = { r: pixel[0], g: pixel[1], b: pixel[2], a: pixel[3] };
-          const hexColor = eyedropperToolRef.current.rgbaToHex(rgba.r, rgba.g, rgba.b, rgba.a);
-          
+          const hexColor = eyedropperToolRef.current.rgbaToHex(
+            rgba.r,
+            rgba.g,
+            rgba.b,
+            rgba.a,
+          );
+
           // Update active color
-          const { setActiveColor: updateActiveColor, setActiveTool: switchTool } = useEditorStore.getState();
+          const {
+            setActiveColor: updateActiveColor,
+            setActiveTool: switchTool,
+          } = useEditorStore.getState();
           updateActiveColor(hexColor);
-          console.log('Color picked:', hexColor, rgba);
-          switchTool('select');
+          console.log("Color picked:", hexColor, rgba);
+          switchTool("select");
         };
-        
+
         img.src = dataURL;
       } catch (error) {
-        console.error('Eyedropper error:', error);
+        console.error("Eyedropper error:", error);
       }
-      
+
       return;
     }
 
     // Paint Bucket Tool - Flood fill
-    if (activeTool === 'paintbucket' || activeTool === 'paint-bucket') {
+    if (activeTool === "paintbucket" || activeTool === "paint-bucket") {
       e.cancelBubble = true;
-      
+
       const stage = stageRef.current;
       if (!stage) return;
-      
+
       // Create temporary canvas to get composite image
-      const tempCanvas = document.createElement('canvas');
+      const tempCanvas = document.createElement("canvas");
       tempCanvas.width = page.width;
       tempCanvas.height = page.height;
-      const tempCtx = tempCanvas.getContext('2d');
-      
+      const tempCtx = tempCanvas.getContext("2d");
+
       // Draw current stage to temp canvas
-      const layer = stage.findOne('Layer');
+      const layer = stage.findOne("Layer");
       if (layer) {
         const dataURL = layer.toCanvas().toDataURL();
         const img = new Image();
         img.onload = () => {
           tempCtx.drawImage(img, 0, 0);
-          
+
           // Apply paint bucket
           const paintBucket = paintBucketToolRef.current;
-          paintBucket.color = activeColor || '#000000';
+          paintBucket.color = activeColor || "#000000";
           paintBucket.fill(tempCtx, Math.round(ptr.x), Math.round(ptr.y));
-          
+
           // Create new image layer from filled result
           const newImage = new Image();
           newImage.onload = () => {
             const newLayer = {
               id: nanoid(),
-              type: 'image',
-              name: 'Fill',
+              type: "image",
+              name: "Fill",
               x: 0,
               y: 0,
               width: page.width,
               height: page.height,
               image: newImage,
-              imageSrc: tempCanvas.toDataURL()
+              imageSrc: tempCanvas.toDataURL(),
             };
             addNodes([newLayer]);
             pushHistory();
@@ -871,118 +1046,167 @@ export default function CanvasStage({ stageRef }) {
     }
 
     // Gradient Tool - Start gradient
-    if (activeTool === 'gradient') {
+    if (activeTool === "gradient") {
       e.cancelBubble = true;
       const gradient = gradientToolRef.current;
       gradient.setStart(ptr.x, ptr.y);
       gradient.stops = [
-        { position: 0, color: activeColor || '#000000', opacity: 1 },
-        { position: 1, color: '#ffffff', opacity: 1 }
+        { position: 0, color: activeColor || "#000000", opacity: 1 },
+        { position: 1, color: "#ffffff", opacity: 1 },
       ];
       return;
     }
-    
+
     // Shape / Pen Drawing Logic (draw on drag)
-    const shapeTools = ['rect', 'circle', 'text', 'line', 'polygon', 'star', 'marquee', 'lasso', 'crop', 'brush', 'arrow', 'pen']; 
-    if (shapeTools.includes(activeTool) && activeTool !== 'select') {
-       
-       if (activeTool === 'pen') {
-           const { activeColor } = useEditorStore.getState();
-           const penTool = penToolRef.current;
-           
-           console.log('🖊️ Pen tool click at:', ptr.x, ptr.y);
-           
-           // Set stroke color from active color
-           penTool.setStrokeColor(activeColor || '#000000');
-           
-           // Handle mouse down - creates points and handles
-           const result = penTool.handleMouseDown(ptr.x, ptr.y, e.evt.shiftKey, e.evt.altKey);
-           console.log('🖊️ Pen tool result:', result, 'Points:', penTool.points.length);
-           
-           if (result.action === 'close') {
-               // Path was closed - create the final node and add to store
-               const pathNode = penTool.createPathNode();
-               if (pathNode) {
-                   const { addNodes } = useEditorStore.getState();
-                   addNodes([pathNode]);
-                   pushHistory();
-               }
-               penTool.reset();
-               setPenToolState(null);
-               setActiveTool('select');
-           } else {
-               // Update preview state for rendering
-               setPenToolState({ ...penTool.getPreviewState() });
-           }
-           return;
-       }
+    const shapeTools = [
+      "rect",
+      "circle",
+      "text",
+      "line",
+      "polygon",
+      "star",
+      "marquee",
+      "lasso",
+      "crop",
+      "brush",
+      "arrow",
+      "pen",
+    ];
+    if (shapeTools.includes(activeTool) && activeTool !== "select") {
+      if (activeTool === "pen") {
+        const { activeColor } = useEditorStore.getState();
+        const penTool = penToolRef.current;
 
-       if (activeTool === 'marquee') {
-           startPos.current = { x: ptr.x, y: ptr.y };
-           setMarquee({ x: ptr.x, y: ptr.y, width: 0, height: 0 });
-           setSelected(null);
-           return;
-       }
+        console.log("🖊️ Pen tool click at:", ptr.x, ptr.y);
 
-       // Regular Shape Drawing
-       const id = nanoid();
-       const { addNodes, activeColor } = useEditorStore.getState();
-       
-       startPos.current = { x: ptr.x, y: ptr.y };
-       drawingId.current = id;
-       
-       const commonProps = {
-         id, x: ptr.x, y: ptr.y,
-         rotation: 0, opacity: 1, visible: true,
-         fill: activeColor || '#000000',
-         name: activeTool.charAt(0).toUpperCase() + activeTool.slice(1)
-       };
+        // Set stroke color from active color
+        penTool.setStrokeColor(activeColor || "#000000");
 
-       let newNode;
-       if (activeTool === 'rect') {
-         newNode = { ...commonProps, type: 'rect', w: 1, h: 1 };
-       } else if (activeTool === 'circle') {
-         newNode = { ...commonProps, type: 'circle', radius: 1 }; 
-       } else if (activeTool === 'text') {
-         // Text tool is handled separately below - skip shape creation
-         return;
-       } else if (activeTool === 'line') {
-         newNode = { ...commonProps, type: 'line', points: [0, 0, 1, 1], stroke: activeColor || '#000000', strokeWidth: 2, fill: null };
-       } else if (activeTool === 'arrow') {
-         newNode = { ...commonProps, type: 'arrow', points: [0, 0, 1, 1], stroke: activeColor || '#000000', strokeWidth: 2, fill: activeColor || '#000000', pointerLength: 10, pointerWidth: 10 };
-       } else if (activeTool === 'polygon') {
-         newNode = { ...commonProps, type: 'polygon', sides: 6, radius: 1 };
-       } else if (activeTool === 'star') {
-         newNode = { ...commonProps, type: 'star', numPoints: 5, innerRadius: 1, outerRadius: 2 };
-       } else if (activeTool === 'brush') {
-         // Brush Logic
-         newNode = { 
-            ...commonProps, 
-            type: 'line', 
-            points: [ptr.x, ptr.y], // Fixed to use relative pointer
-            stroke: activeColor || '#000000', 
-            strokeWidth: 5, 
-            lineCap: 'round', 
-            lineJoin: 'round',
-            tension: 0.5,
-            fill: null
-         };
-       }
-       
-       if (newNode) addNodes([newNode]);
-       return;
+        // Handle mouse down - creates points and handles
+        const result = penTool.handleMouseDown(
+          ptr.x,
+          ptr.y,
+          e.evt.shiftKey,
+          e.evt.altKey,
+        );
+        console.log(
+          "🖊️ Pen tool result:",
+          result,
+          "Points:",
+          penTool.points.length,
+        );
+
+        if (result.action === "close") {
+          // Path was closed - create the final node and add to store
+          const pathNode = penTool.createPathNode();
+          if (pathNode) {
+            const { addNodes } = useEditorStore.getState();
+            addNodes([pathNode]);
+            pushHistory();
+          }
+          penTool.reset();
+          setPenToolState(null);
+          setActiveTool("select");
+        } else {
+          // Update preview state for rendering
+          setPenToolState({ ...penTool.getPreviewState() });
+        }
+        return;
+      }
+
+      if (activeTool === "marquee") {
+        startPos.current = { x: ptr.x, y: ptr.y };
+        setMarquee({ x: ptr.x, y: ptr.y, width: 0, height: 0 });
+        setSelected(null);
+        return;
+      }
+
+      // Regular Shape Drawing
+      const id = nanoid();
+      const { addNodes, activeColor } = useEditorStore.getState();
+
+      startPos.current = { x: ptr.x, y: ptr.y };
+      drawingId.current = id;
+
+      const commonProps = {
+        id,
+        x: ptr.x,
+        y: ptr.y,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        fill: activeColor || "#000000",
+        name: activeTool.charAt(0).toUpperCase() + activeTool.slice(1),
+      };
+
+      let newNode;
+      if (activeTool === "rect") {
+        newNode = { ...commonProps, type: "rect", w: 1, h: 1 };
+      } else if (activeTool === "circle") {
+        newNode = { ...commonProps, type: "circle", radius: 1 };
+      } else if (activeTool === "text") {
+        // Text tool is handled separately below - skip shape creation
+        return;
+      } else if (activeTool === "line") {
+        newNode = {
+          ...commonProps,
+          type: "line",
+          points: [0, 0, 1, 1],
+          stroke: activeColor || "#000000",
+          strokeWidth: 2,
+          fill: null,
+        };
+      } else if (activeTool === "arrow") {
+        newNode = {
+          ...commonProps,
+          type: "arrow",
+          points: [0, 0, 1, 1],
+          stroke: activeColor || "#000000",
+          strokeWidth: 2,
+          fill: activeColor || "#000000",
+          pointerLength: 10,
+          pointerWidth: 10,
+        };
+      } else if (activeTool === "polygon") {
+        newNode = { ...commonProps, type: "polygon", sides: 6, radius: 1 };
+      } else if (activeTool === "star") {
+        newNode = {
+          ...commonProps,
+          type: "star",
+          numPoints: 5,
+          innerRadius: 1,
+          outerRadius: 2,
+        };
+      } else if (activeTool === "brush") {
+        // Brush Logic
+        newNode = {
+          ...commonProps,
+          type: "line",
+          points: [ptr.x, ptr.y], // Fixed to use relative pointer
+          stroke: activeColor || "#000000",
+          strokeWidth: 5,
+          lineCap: "round",
+          lineJoin: "round",
+          tension: 0.5,
+          fill: null,
+        };
+      }
+
+      if (newNode) addNodes([newNode]);
+      return;
     }
 
-
     const clickedOnStage = e.target === e.target.getStage();
-    
+
     // 5. Move Tool / Select Tool (Auto-Select and Move)
-    if (activeTool === 'select' || activeTool === 'move') {
+    if (activeTool === "select" || activeTool === "move") {
       const moveTool = moveToolRef.current;
-      
+
       // Get visible, unlocked layers in render order (top to bottom)
-      const visibleLayers = nodes.filter(n => n.visible && !n.locked).reverse();
-      
+      const visibleLayers = nodes
+        .filter((n) => n.visible && !n.locked)
+        .reverse();
+
       // Call Move Tool's handleMouseDown for auto-selection
       const result = moveTool.handleMouseDown(
         ptr.x,
@@ -1001,12 +1225,12 @@ export default function CanvasStage({ stageRef }) {
             setSelected(null);
           }
         },
-        e.evt.shiftKey
+        e.evt.shiftKey,
       );
-      
+
       // Store which layer was clicked - used to determine if drag should happen
       dragInitiatedOnLayer.current = result.layerId;
-      
+
       return;
     }
   };
@@ -1016,16 +1240,16 @@ export default function CanvasStage({ stageRef }) {
     if (isPanning) {
       const stage = stageRef.current;
       if (!stage) return;
-      
+
       const dx = e.evt.clientX - lastPanPosition.current.x;
       const dy = e.evt.clientY - lastPanPosition.current.y;
-      
+
       lastPanPosition.current = { x: e.evt.clientX, y: e.evt.clientY };
-      
-      setViewState(prev => ({
+
+      setViewState((prev) => ({
         ...prev,
         x: prev.x + dx,
-        y: prev.y + dy
+        y: prev.y + dy,
       }));
       return;
     }
@@ -1036,91 +1260,112 @@ export default function CanvasStage({ stageRef }) {
     const sy = startPos.current.y;
 
     // 2. Shape / Logic Updates (Priority 2)
-    
+
     // Pen Tool - handle dragging for bezier handles
-    if (activeTool === 'pen') {
-        const penTool = penToolRef.current;
-        const isMouseDown = e.evt.buttons === 1;
-        const result = penTool.handleMouseMove(ptr.x, ptr.y, isMouseDown, e.evt.shiftKey, e.evt.altKey);
-        
-        // Update preview state for rendering bezier curves and handles
-        setPenToolState({ ...penTool.getPreviewState() });
-        
-        if (result.action !== 'hover') {
-            return;
-        }
+    if (activeTool === "pen") {
+      const penTool = penToolRef.current;
+      const isMouseDown = e.evt.buttons === 1;
+      const result = penTool.handleMouseMove(
+        ptr.x,
+        ptr.y,
+        isMouseDown,
+        e.evt.shiftKey,
+        e.evt.altKey,
+      );
+
+      // Update preview state for rendering bezier curves and handles
+      setPenToolState({ ...penTool.getPreviewState() });
+
+      if (result.action !== "hover") {
+        return;
+      }
     }
 
     // Update Drawing Shape
     if (drawingId.current) {
-        const { updateNode } = useEditorStore.getState();
-        
-        if (activeTool === 'rect') {
-            const w = ptr.x - sx;
-            const h = ptr.y - sy;
-            updateNode(drawingId.current, { w: Math.abs(w), h: Math.abs(h), x: w < 0 ? ptr.x : sx, y: h < 0 ? ptr.y : sy });
-        } else if (activeTool === 'circle') {
-            const radius = Math.sqrt(Math.pow(ptr.x - sx, 2) + Math.pow(ptr.y - sy, 2));
-            updateNode(drawingId.current, { radius });
-        } else if (activeTool === 'line' || activeTool === 'arrow') {
-             const dx = ptr.x - sx;
-             const dy = ptr.y - sy;
-             updateNode(drawingId.current, { points: [0, 0, dx, dy] });
-        } else if (activeTool === 'polygon') {
-             const radius = Math.sqrt(Math.pow(ptr.x - sx, 2) + Math.pow(ptr.y - sy, 2));
-             updateNode(drawingId.current, { radius });
-        } else if (activeTool === 'star') {
-             const radius = Math.sqrt(Math.pow(ptr.x - sx, 2) + Math.pow(ptr.y - sy, 2));
-             updateNode(drawingId.current, { outerRadius: radius, innerRadius: radius / 2 });
-        } else if (activeTool === 'brush') {
-             const node = useEditorStore.getState().nodes.find(n => n.id === drawingId.current);
-             if (node && node.points) {
-                 const newPoints = [...node.points, ptr.x, ptr.y];
-                 updateNode(drawingId.current, { points: newPoints });
-             }
-        }
-        return;
-    }
-     
-     // 3. Move Tool / Select Tool - Drag selected layers
-     if (activeTool === 'select' || activeTool === 'move') {
-       const moveTool = moveToolRef.current;
-       const selectedLayers = nodes.filter(n => selectedIds.includes(n.id));
-       
-       // Photopea behavior: Only drag if user clicked ON a selected layer
-       const canDrag = dragInitiatedOnLayer.current && 
-                       selectedIds.includes(dragInitiatedOnLayer.current);
-       
-       if (selectedLayers.length > 0 && isMouseDown && canDrag) {
-         const moved = moveTool.handleMouseMove(
-           ptr.x,
-           ptr.y,
-           selectedLayers,
-           (layerId, updates) => {
-             updateNode(layerId, updates);
-           }
-         );
-         
-         if (moved) {
-           return; // Layer was moved, don't process other tools
-         }
-       }
-     }
-    
-    // Update Marquee Selection
-    if (marquee) {
+      const { updateNode } = useEditorStore.getState();
+
+      if (activeTool === "rect") {
         const w = ptr.x - sx;
         const h = ptr.y - sy;
-        setMarquee({
-            x: w < 0 ? ptr.x : sx,
-            y: h < 0 ? ptr.y : sy,
-            width: Math.abs(w),
-            height: Math.abs(h)
+        updateNode(drawingId.current, {
+          w: Math.abs(w),
+          h: Math.abs(h),
+          x: w < 0 ? ptr.x : sx,
+          y: h < 0 ? ptr.y : sy,
         });
-        return;
+      } else if (activeTool === "circle") {
+        const radius = Math.sqrt(
+          Math.pow(ptr.x - sx, 2) + Math.pow(ptr.y - sy, 2),
+        );
+        updateNode(drawingId.current, { radius });
+      } else if (activeTool === "line" || activeTool === "arrow") {
+        const dx = ptr.x - sx;
+        const dy = ptr.y - sy;
+        updateNode(drawingId.current, { points: [0, 0, dx, dy] });
+      } else if (activeTool === "polygon") {
+        const radius = Math.sqrt(
+          Math.pow(ptr.x - sx, 2) + Math.pow(ptr.y - sy, 2),
+        );
+        updateNode(drawingId.current, { radius });
+      } else if (activeTool === "star") {
+        const radius = Math.sqrt(
+          Math.pow(ptr.x - sx, 2) + Math.pow(ptr.y - sy, 2),
+        );
+        updateNode(drawingId.current, {
+          outerRadius: radius,
+          innerRadius: radius / 2,
+        });
+      } else if (activeTool === "brush") {
+        const node = useEditorStore
+          .getState()
+          .nodes.find((n) => n.id === drawingId.current);
+        if (node && node.points) {
+          const newPoints = [...node.points, ptr.x, ptr.y];
+          updateNode(drawingId.current, { points: newPoints });
+        }
+      }
+      return;
     }
 
+    // 3. Move Tool / Select Tool - Drag selected layers
+    if (activeTool === "select" || activeTool === "move") {
+      const moveTool = moveToolRef.current;
+      const selectedLayers = nodes.filter((n) => selectedIds.includes(n.id));
 
+      // Photopea behavior: Only drag if user clicked ON a selected layer
+      const canDrag =
+        dragInitiatedOnLayer.current &&
+        selectedIds.includes(dragInitiatedOnLayer.current);
+
+      if (selectedLayers.length > 0 && isMouseDown && canDrag) {
+        const moved = moveTool.handleMouseMove(
+          ptr.x,
+          ptr.y,
+          selectedLayers,
+          (layerId, updates) => {
+            updateNode(layerId, updates);
+          },
+        );
+
+        if (moved) {
+          return; // Layer was moved, don't process other tools
+        }
+      }
+    }
+
+    // Update Marquee Selection
+    if (marquee) {
+      const w = ptr.x - sx;
+      const h = ptr.y - sy;
+      setMarquee({
+        x: w < 0 ? ptr.x : sx,
+        y: h < 0 ? ptr.y : sy,
+        width: Math.abs(w),
+        height: Math.abs(h),
+      });
+      return;
+    }
   };
 
   const handleMouseUp = (e) => {
@@ -1128,174 +1373,178 @@ export default function CanvasStage({ stageRef }) {
     setIsMouseDown(false);
 
     setIsPanning(false);
-    
+
     // Reset drag tracking
     startPos.current = { x: null, y: null };
     dragInitiatedOnLayer.current = null;
-    
+
     // Pen Tool - finish dragging handles
-    if (activeTool === 'pen') {
+    if (activeTool === "pen") {
       const penTool = penToolRef.current;
       penTool.handleMouseUp();
       setPenToolState({ ...penTool.getPreviewState() });
     }
-    
+
     // Finish Move Tool drag
-    if (activeTool === 'select' || activeTool === 'move') {
+    if (activeTool === "select" || activeTool === "move") {
       const moveTool = moveToolRef.current;
       const wasDragging = moveTool.handleMouseUp();
       if (wasDragging) {
         pushHistory(); // Save state after moving layers
       }
     }
-    
+
     // Gradient Tool - Finalize gradient
-    if (activeTool === 'gradient' && startPos.current.x !== null) {
+    if (activeTool === "gradient" && startPos.current.x !== null) {
       const gradient = gradientToolRef.current;
-      
+
       // Create temporary canvas for gradient
-      const tempCanvas = document.createElement('canvas');
+      const tempCanvas = document.createElement("canvas");
       tempCanvas.width = page.width;
       tempCanvas.height = page.height;
-      const tempCtx = tempCanvas.getContext('2d');
-      
+      const tempCtx = tempCanvas.getContext("2d");
+
       // Apply gradient
       gradient.apply(tempCtx, page.width, page.height);
-      
+
       // Create new image layer from gradient
       const newImage = new Image();
       newImage.onload = () => {
         const newLayer = {
           id: nanoid(),
-          type: 'image',
-          name: 'Gradient',
+          type: "image",
+          name: "Gradient",
           x: 0,
           y: 0,
           width: page.width,
           height: page.height,
           image: newImage,
-          imageSrc: tempCanvas.toDataURL()
+          imageSrc: tempCanvas.toDataURL(),
         };
         addNodes([newLayer]);
         pushHistory();
       };
       newImage.src = tempCanvas.toDataURL();
     }
-    
+
     // Finish Drawing
     if (drawingId.current) {
-        const { pushHistory } = useEditorStore.getState();
-        const node = nodes.find(n => n.id === drawingId.current);
-        // Clean up tiny accidental clicks
-        if (node) {
-             const minimal = 5;
-             if (activeTool === 'rect' && node.w < minimal) updateNode(node.id, { w: 100, h: 100 });
-             else if (activeTool === 'circle' && node.radius < minimal) updateNode(node.id, { radius: 50 });
-        }
-        drawingId.current = null;
-        pushHistory(); 
+      const { pushHistory } = useEditorStore.getState();
+      const node = nodes.find((n) => n.id === drawingId.current);
+      // Clean up tiny accidental clicks
+      if (node) {
+        const minimal = 5;
+        if (activeTool === "rect" && node.w < minimal)
+          updateNode(node.id, { w: 100, h: 100 });
+        else if (activeTool === "circle" && node.radius < minimal)
+          updateNode(node.id, { radius: 50 });
+      }
+      drawingId.current = null;
+      pushHistory();
     }
-    
+
     // Finish Marquee Selection
     if (marquee) {
-        // Find visible nodes intersecting with marquee using proper bounding box overlap
-        const selectionBox = {
-            x1: marquee.x,
-            y1: marquee.y,
-            x2: marquee.x + marquee.width,
-            y2: marquee.y + marquee.height
-        };
-        
-        const capturedIds = nodes.filter(n => {
-            if (!n.visible) return false;
-            
-            // Calculate node bounding box based on type
-            let nodeBox;
-            if (n.type === 'circle' || n.type === 'ellipse') {
-                const r = n.radius || n.radiusX || 0;
-                const ry = n.radiusY || r;
-                nodeBox = {
-                    x1: n.x - r,
-                    y1: n.y - ry,
-                    x2: n.x + r,
-                    y2: n.y + ry
-                };
-            } else if (n.type === 'star') {
-                // Stars are centered at (x, y) with outerRadius
-                const outerR = n.outerRadius || n.radius || 0;
-                nodeBox = {
-                    x1: n.x - outerR,
-                    y1: n.y - outerR,
-                    x2: n.x + outerR,
-                    y2: n.y + outerR
-                };
-            } else if (n.type === 'polygon' && n.sides) {
-                // Regular polygons are centered at (x, y) with radius
-                const r = n.radius || 0;
-                nodeBox = {
-                    x1: n.x - r,
-                    y1: n.y - r,
-                    x2: n.x + r,
-                    y2: n.y + r
-                };
-            } else if (n.type === 'line' || n.type === 'arrow') {
-                // Lines/arrows use points directly in stage coordinates (no x/y offset)
-                const points = n.points || [0, 0, 0, 0];
-                const xs = [];
-                const ys = [];
-                for (let i = 0; i < points.length; i += 2) {
-                    xs.push(points[i]);
-                    if (i + 1 < points.length) {
-                        ys.push(points[i + 1]);
-                    }
-                }
-                if (xs.length === 0) xs.push(0);
-                if (ys.length === 0) ys.push(0);
-                nodeBox = {
-                    x1: Math.min(...xs),
-                    y1: Math.min(...ys),
-                    x2: Math.max(...xs),
-                    y2: Math.max(...ys)
-                };
-            } else if (n.type === 'path' && n.data) {
-                // For paths, use stored bounds or approximate from x,y,w,h
-                const w = n.w || n.width || 100;
-                const h = n.h || n.height || 100;
-                nodeBox = {
-                    x1: n.x,
-                    y1: n.y,
-                    x2: n.x + w,
-                    y2: n.y + h
-                };
-            } else {
-                // rect, text, image - use x,y,w,h or x,y,width,height
-                const w = n.w || n.width || 0;
-                const h = n.h || n.height || 0;
-                nodeBox = {
-                    x1: n.x,
-                    y1: n.y,
-                    x2: n.x + w,
-                    y2: n.y + h
-                };
+      // Find visible nodes intersecting with marquee using proper bounding box overlap
+      const selectionBox = {
+        x1: marquee.x,
+        y1: marquee.y,
+        x2: marquee.x + marquee.width,
+        y2: marquee.y + marquee.height,
+      };
+
+      const capturedIds = nodes
+        .filter((n) => {
+          if (!n.visible) return false;
+
+          // Calculate node bounding box based on type
+          let nodeBox;
+          if (n.type === "circle" || n.type === "ellipse") {
+            const r = n.radius || n.radiusX || 0;
+            const ry = n.radiusY || r;
+            nodeBox = {
+              x1: n.x - r,
+              y1: n.y - ry,
+              x2: n.x + r,
+              y2: n.y + ry,
+            };
+          } else if (n.type === "star") {
+            // Stars are centered at (x, y) with outerRadius
+            const outerR = n.outerRadius || n.radius || 0;
+            nodeBox = {
+              x1: n.x - outerR,
+              y1: n.y - outerR,
+              x2: n.x + outerR,
+              y2: n.y + outerR,
+            };
+          } else if (n.type === "polygon" && n.sides) {
+            // Regular polygons are centered at (x, y) with radius
+            const r = n.radius || 0;
+            nodeBox = {
+              x1: n.x - r,
+              y1: n.y - r,
+              x2: n.x + r,
+              y2: n.y + r,
+            };
+          } else if (n.type === "line" || n.type === "arrow") {
+            // Lines/arrows use points directly in stage coordinates (no x/y offset)
+            const points = n.points || [0, 0, 0, 0];
+            const xs = [];
+            const ys = [];
+            for (let i = 0; i < points.length; i += 2) {
+              xs.push(points[i]);
+              if (i + 1 < points.length) {
+                ys.push(points[i + 1]);
+              }
             }
-            
-            // Check for bounding box intersection (AABB overlap test)
-            const intersects = !(
-                selectionBox.x2 < nodeBox.x1 || // selection is left of node
-                selectionBox.x1 > nodeBox.x2 || // selection is right of node
-                selectionBox.y2 < nodeBox.y1 || // selection is above node
-                selectionBox.y1 > nodeBox.y2    // selection is below node
-            );
-            
-            return intersects;
-        }).map(n => n.id);
-        
-        if (capturedIds.length > 0) {
-            // Select all captured (Multi-select)
-            useEditorStore.setState({ selectedIds: capturedIds });
-        }
-        
-        setMarquee(null);
+            if (xs.length === 0) xs.push(0);
+            if (ys.length === 0) ys.push(0);
+            nodeBox = {
+              x1: Math.min(...xs),
+              y1: Math.min(...ys),
+              x2: Math.max(...xs),
+              y2: Math.max(...ys),
+            };
+          } else if (n.type === "path" && n.data) {
+            // For paths, use stored bounds or approximate from x,y,w,h
+            const w = n.w || n.width || 100;
+            const h = n.h || n.height || 100;
+            nodeBox = {
+              x1: n.x,
+              y1: n.y,
+              x2: n.x + w,
+              y2: n.y + h,
+            };
+          } else {
+            // rect, text, image - use x,y,w,h or x,y,width,height
+            const w = n.w || n.width || 0;
+            const h = n.h || n.height || 0;
+            nodeBox = {
+              x1: n.x,
+              y1: n.y,
+              x2: n.x + w,
+              y2: n.y + h,
+            };
+          }
+
+          // Check for bounding box intersection (AABB overlap test)
+          const intersects = !(
+            selectionBox.x2 < nodeBox.x1 || // selection is left of node
+            selectionBox.x1 > nodeBox.x2 || // selection is right of node
+            selectionBox.y2 < nodeBox.y1 || // selection is above node
+            selectionBox.y1 > nodeBox.y2 // selection is below node
+          );
+
+          return intersects;
+        })
+        .map((n) => n.id);
+
+      if (capturedIds.length > 0) {
+        // Select all captured (Multi-select)
+        useEditorStore.setState({ selectedIds: capturedIds });
+      }
+
+      setMarquee(null);
     }
   };
 
@@ -1305,18 +1554,18 @@ export default function CanvasStage({ stageRef }) {
       e.cancelBubble = true;
       return;
     }
-    
+
     // Eyedropper Tool - Pick color from clicked node
-    if (activeTool === 'eyedropper') {
+    if (activeTool === "eyedropper") {
       e.cancelBubble = true;
       const { setActiveColor } = useEditorStore.getState();
-      const color = node.fill || node.stroke || '#000000';
+      const color = node.fill || node.stroke || "#000000";
       setActiveColor(color);
       alert(`Color picked: ${color}\nThis color is now active for new shapes.`);
-      setActiveTool('select'); // Return to selection tool
+      setActiveTool("select"); // Return to selection tool
       return;
     }
-    
+
     setSelected(node.id);
   };
 
@@ -1325,7 +1574,7 @@ export default function CanvasStage({ stageRef }) {
     const target = e.target;
     updateNode(nodeId, {
       x: target.x(),
-      y: target.y()
+      y: target.y(),
     });
     pushHistory();
   };
@@ -1338,7 +1587,7 @@ export default function CanvasStage({ stageRef }) {
 
     // CRITICAL: Get the ORIGINAL dimensions from stored node data
     // target.width() and target.height() are already scaled, causing the bug!
-    const node = nodes.find(n => n.id === nodeId);
+    const node = nodes.find((n) => n.id === nodeId);
     if (!node) return;
 
     // Reset scale to 1
@@ -1348,7 +1597,7 @@ export default function CanvasStage({ stageRef }) {
     const updates = {
       x: target.x(),
       y: target.y(),
-      rotation: target.rotation()
+      rotation: target.rotation(),
     };
 
     // Apply scale to dimensions based on node type
@@ -1360,34 +1609,48 @@ export default function CanvasStage({ stageRef }) {
       updates.width = Math.max(10, (node.width || 100) * scaleX);
       updates.fontSize = Math.max(8, (node.fontSize || 16) * scaleY);
     } else if (nodeType === "circle") {
-      updates.radius = Math.max(5, (node.radius || 50) * Math.max(scaleX, scaleY));
+      updates.radius = Math.max(
+        5,
+        (node.radius || 50) * Math.max(scaleX, scaleY),
+      );
     } else if (nodeType === "polygon") {
-      updates.radius = Math.max(10, (node.radius || 50) * Math.max(scaleX, scaleY));
+      updates.radius = Math.max(
+        10,
+        (node.radius || 50) * Math.max(scaleX, scaleY),
+      );
     } else if (nodeType === "star") {
-      updates.innerRadius = Math.max(5, (node.innerRadius || 25) * Math.max(scaleX, scaleY));
-      updates.outerRadius = Math.max(10, (node.outerRadius || 50) * Math.max(scaleX, scaleY));
+      updates.innerRadius = Math.max(
+        5,
+        (node.innerRadius || 25) * Math.max(scaleX, scaleY),
+      );
+      updates.outerRadius = Math.max(
+        10,
+        (node.outerRadius || 50) * Math.max(scaleX, scaleY),
+      );
     } else if (nodeType === "line" || nodeType === "arrow") {
-        if (node.points) {
-            const newPoints = [];
-            for (let i = 0; i < node.points.length; i += 2) {
-                 const px = node.points[i];
-                 const py = node.points[i+1];
-                 newPoints.push(px * scaleX, py * scaleY);
-            }
-            updates.points = newPoints;
+      if (node.points) {
+        const newPoints = [];
+        for (let i = 0; i < node.points.length; i += 2) {
+          const px = node.points[i];
+          const py = node.points[i + 1];
+          newPoints.push(px * scaleX, py * scaleY);
         }
+        updates.points = newPoints;
+      }
     } else if (nodeType === "group") {
       // For groups, we scale all children
-      const children = nodes.filter(n => n.parentId === nodeId);
-      children.forEach(child => {
+      const children = nodes.filter((n) => n.parentId === nodeId);
+      children.forEach((child) => {
         updateNode(child.id, {
           x: child.x * scaleX,
           y: child.y * scaleY,
           w: child.w ? child.w * scaleX : child.w,
           h: child.h ? child.h * scaleY : child.h,
-          radius: child.radius ? child.radius * Math.max(scaleX, scaleY) : child.radius,
+          radius: child.radius
+            ? child.radius * Math.max(scaleX, scaleY)
+            : child.radius,
           fontSize: child.fontSize ? child.fontSize * scaleY : child.fontSize,
-          width: child.width ? child.width * scaleX : child.width
+          width: child.width ? child.width * scaleX : child.width,
         });
       });
     }
@@ -1400,7 +1663,7 @@ export default function CanvasStage({ stageRef }) {
   useEffect(() => {
     const transformer = trRef.current;
     const stage = stageRef.current;
-    
+
     if (!transformer || !stage) return;
 
     if (selectedIds.length === 1) {
@@ -1422,13 +1685,12 @@ export default function CanvasStage({ stageRef }) {
       return null;
     }
     console.log(`✅ Rendering node: ${n.name || n.id} (${n.type})`);
-    
-    
+
     // Keep Konva draggable enabled ONLY for select/move tools
     // This enables both click-to-select AND drag functionality through Konva
     // MoveTool's custom logic still gets first priority in handleMouseDown
-    const isDraggable = !n.locked && (activeTool === 'select' || activeTool === 'move');
-
+    const isDraggable =
+      !n.locked && (activeTool === "select" || activeTool === "move");
 
     if (n.type === "rect") {
       return (
@@ -1439,21 +1701,29 @@ export default function CanvasStage({ stageRef }) {
           shapeProps={{
             width: n.w,
             height: n.h,
-            fill: n.fillRadialGradientColorStops || n.fillLinearGradientColorStops ? undefined : n.fill,
+            fill:
+              n.fillRadialGradientColorStops || n.fillLinearGradientColorStops
+                ? undefined
+                : n.fill,
             cornerRadius: n.radius || 0,
-            globalCompositeOperation: n.blendMode || 'source-over',
-            ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops ? {
-              fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
-              fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
-              fillLinearGradientColorStops: n.fillLinearGradientColorStops,
-            } : {}),
-            ...(n.fillRadialGradientStartPoint && n.fillRadialGradientColorStops ? {
-              fillRadialGradientStartPoint: n.fillRadialGradientStartPoint,
-              fillRadialGradientEndPoint: n.fillRadialGradientEndPoint,
-              fillRadialGradientStartRadius: n.fillRadialGradientStartRadius || 0,
-              fillRadialGradientEndRadius: n.fillRadialGradientEndRadius,
-              fillRadialGradientColorStops: n.fillRadialGradientColorStops,
-            } : {})
+            globalCompositeOperation: n.blendMode || "source-over",
+            ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops
+              ? {
+                  fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
+                  fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
+                  fillLinearGradientColorStops: n.fillLinearGradientColorStops,
+                }
+              : {}),
+            ...(n.fillRadialGradientStartPoint && n.fillRadialGradientColorStops
+              ? {
+                  fillRadialGradientStartPoint: n.fillRadialGradientStartPoint,
+                  fillRadialGradientEndPoint: n.fillRadialGradientEndPoint,
+                  fillRadialGradientStartRadius:
+                    n.fillRadialGradientStartRadius || 0,
+                  fillRadialGradientEndRadius: n.fillRadialGradientEndRadius,
+                  fillRadialGradientColorStops: n.fillRadialGradientColorStops,
+                }
+              : {}),
           }}
           onSelect={(e) => selectIfAllowed(n, e)}
           onDragEnd={(e) => onDragEnd(n.id, e)}
@@ -1464,15 +1734,17 @@ export default function CanvasStage({ stageRef }) {
     }
 
     if (n.type === "text") {
-      const { filters: filterList, filterConfig } = applyFiltersToNode(n.filters);
+      const { filters: filterList, filterConfig } = applyFiltersToNode(
+        n.filters,
+      );
       const effectProps = applyLayerEffects(n.layerEffects);
-      
+
       const textProps = {
         key: n.id,
         id: `node-${n.id}`,
         x: n.x,
         y: n.y,
-        text: editingTextId === n.id ? '' : n.text,
+        text: editingTextId === n.id ? "" : n.text,
         fontSize: n.fontSize,
         fontFamily: n.fontFamily,
         width: n.width,
@@ -1489,7 +1761,7 @@ export default function CanvasStage({ stageRef }) {
         onDblTap: () => handleTextDblClick(n),
         onDragEnd: (e) => onDragEnd(n.id, e),
         onTransformEnd: (e) => onTransformEnd(n.id, e, "text"),
-        globalCompositeOperation: n.blendMode || 'source-over',
+        globalCompositeOperation: n.blendMode || "source-over",
         filters: filterList,
         ...filterConfig,
         // Apply stroke directly to text
@@ -1503,7 +1775,7 @@ export default function CanvasStage({ stageRef }) {
         shadowOpacity: effectProps.shadowOpacity,
         shadowEnabled: !!effectProps.shadowColor,
       };
-      
+
       if (n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops) {
         textProps.fillLinearGradientStartPoint = n.fillLinearGradientStartPoint;
         textProps.fillLinearGradientEndPoint = n.fillLinearGradientEndPoint;
@@ -1511,7 +1783,7 @@ export default function CanvasStage({ stageRef }) {
       } else {
         textProps.fill = n.fill;
       }
-      
+
       return <Text {...textProps} />;
     }
 
@@ -1523,20 +1795,28 @@ export default function CanvasStage({ stageRef }) {
           ShapeComponent={Circle}
           shapeProps={{
             radius: n.radius,
-            fill: n.fillRadialGradientColorStops || n.fillLinearGradientColorStops ? undefined : n.fill,
-            globalCompositeOperation: n.blendMode || 'source-over',
-            ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops ? {
-              fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
-              fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
-              fillLinearGradientColorStops: n.fillLinearGradientColorStops,
-            } : {}),
-            ...(n.fillRadialGradientStartPoint && n.fillRadialGradientColorStops ? {
-              fillRadialGradientStartPoint: n.fillRadialGradientStartPoint,
-              fillRadialGradientEndPoint: n.fillRadialGradientEndPoint,
-              fillRadialGradientStartRadius: n.fillRadialGradientStartRadius || 0,
-              fillRadialGradientEndRadius: n.fillRadialGradientEndRadius,
-              fillRadialGradientColorStops: n.fillRadialGradientColorStops,
-            } : {})
+            fill:
+              n.fillRadialGradientColorStops || n.fillLinearGradientColorStops
+                ? undefined
+                : n.fill,
+            globalCompositeOperation: n.blendMode || "source-over",
+            ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops
+              ? {
+                  fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
+                  fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
+                  fillLinearGradientColorStops: n.fillLinearGradientColorStops,
+                }
+              : {}),
+            ...(n.fillRadialGradientStartPoint && n.fillRadialGradientColorStops
+              ? {
+                  fillRadialGradientStartPoint: n.fillRadialGradientStartPoint,
+                  fillRadialGradientEndPoint: n.fillRadialGradientEndPoint,
+                  fillRadialGradientStartRadius:
+                    n.fillRadialGradientStartRadius || 0,
+                  fillRadialGradientEndRadius: n.fillRadialGradientEndRadius,
+                  fillRadialGradientColorStops: n.fillRadialGradientColorStops,
+                }
+              : {}),
           }}
           onSelect={(e) => selectIfAllowed(n, e)}
           onDragEnd={(e) => onDragEnd(n.id, e)}
@@ -1552,7 +1832,7 @@ export default function CanvasStage({ stageRef }) {
           key={n.id}
           id={`node-${n.id}`}
           points={n.points || [0, 0, 100, 100]}
-          stroke={n.stroke || '#000000'}
+          stroke={n.stroke || "#000000"}
           strokeWidth={n.strokeWidth || 2}
           tension={n.tension || 0}
           bezier={n.bezier || false}
@@ -1580,10 +1860,10 @@ export default function CanvasStage({ stageRef }) {
         >
           <Path
             id={`node-${n.id}`}
-            data={n.pathData || ''}
-            stroke={n.stroke || '#000000'}
+            data={n.pathData || ""}
+            stroke={n.stroke || "#000000"}
             strokeWidth={n.strokeWidth || 2}
-            fill={n.closed ? (n.fill || 'transparent') : 'transparent'}
+            fill={n.closed ? n.fill || "transparent" : "transparent"}
             opacity={n.opacity ?? 1}
             lineCap="round"
             lineJoin="round"
@@ -1602,11 +1882,13 @@ export default function CanvasStage({ stageRef }) {
             sides: n.sides || 6,
             radius: n.radius || 50,
             fill: n.fill,
-            ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops ? {
-              fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
-              fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
-              fillLinearGradientColorStops: n.fillLinearGradientColorStops,
-            } : {})
+            ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops
+              ? {
+                  fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
+                  fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
+                  fillLinearGradientColorStops: n.fillLinearGradientColorStops,
+                }
+              : {}),
           }}
           onSelect={(e) => selectIfAllowed(n, e)}
           onDragEnd={(e) => onDragEnd(n.id, e)}
@@ -1627,11 +1909,13 @@ export default function CanvasStage({ stageRef }) {
             innerRadius: n.innerRadius || 25,
             outerRadius: n.outerRadius || 50,
             fill: n.fill,
-            ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops ? {
-              fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
-              fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
-              fillLinearGradientColorStops: n.fillLinearGradientColorStops,
-            } : {})
+            ...(n.fillLinearGradientStartPoint && n.fillLinearGradientColorStops
+              ? {
+                  fillLinearGradientStartPoint: n.fillLinearGradientStartPoint,
+                  fillLinearGradientEndPoint: n.fillLinearGradientEndPoint,
+                  fillLinearGradientColorStops: n.fillLinearGradientColorStops,
+                }
+              : {}),
           }}
           onSelect={(e) => selectIfAllowed(n, e)}
           onDragEnd={(e) => onDragEnd(n.id, e)}
@@ -1641,7 +1925,6 @@ export default function CanvasStage({ stageRef }) {
       );
     }
 
-
     if (n.type === "arrow") {
       return (
         <GenericShapeNode
@@ -1650,11 +1933,11 @@ export default function CanvasStage({ stageRef }) {
           ShapeComponent={Arrow}
           shapeProps={{
             points: n.points || [0, 0, 100, 100],
-            stroke: n.stroke || '#000000',
+            stroke: n.stroke || "#000000",
             strokeWidth: n.strokeWidth || 2,
-            fill: n.stroke || '#000000',
+            fill: n.stroke || "#000000",
             pointerLength: 10,
-            pointerWidth: 10
+            pointerWidth: 10,
           }}
           onSelect={(e) => selectIfAllowed(n, e)}
           onDragEnd={(e) => onDragEnd(n.id, e)}
@@ -1686,18 +1969,18 @@ export default function CanvasStage({ stageRef }) {
         svgMarkup = n.svgFull;
       } else {
         // Fallback: reconstruct with viewBox
-        const viewBox = n.viewBox || '0 0 24 24';
-        svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${n.w || 24}" height="${n.h || 24}" viewBox="${viewBox}">${n.svgContent || ''}</svg>`;
+        const viewBox = n.viewBox || "0 0 24 24";
+        svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${n.w || 24}" height="${n.h || 24}" viewBox="${viewBox}">${n.svgContent || ""}</svg>`;
       }
       const dataUrl = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgMarkup)))}`;
-      
+
       // Create a temporary image node for rendering
       const iconAsImage = {
         ...n,
-        type: 'image',
-        src: dataUrl
+        type: "image",
+        src: dataUrl,
       };
-      
+
       return (
         <ImgNode
           key={n.id}
@@ -1715,7 +1998,6 @@ export default function CanvasStage({ stageRef }) {
 
   // Handle Drag & Drop of Images & PSD
 
-  
   // Guide Dragging State
   const [draggingGuide, setDraggingGuide] = useState(null); // { id, orientation, startPos }
 
@@ -1725,82 +2007,149 @@ export default function CanvasStage({ stageRef }) {
 
   // Handle start dragging new guide from Ruler
   const onDragGuideStart = (orientation, e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      // Create a temporary ID or actual new guide
-      const startPos = orientation === 'h' ? e.clientY : e.clientX;
-      // Convert to canvas space later? 
-      // Actually we just start tracking mouse. 
-      // We'll calculate canvas pos on drag.
-      setDraggingGuide({ isNew: true, orientation });
+    e.stopPropagation();
+    e.preventDefault();
+    // Create a temporary ID or actual new guide
+    const startPos = orientation === "h" ? e.clientY : e.clientX;
+    // Convert to canvas space later?
+    // Actually we just start tracking mouse.
+    // We'll calculate canvas pos on drag.
+    setDraggingGuide({ isNew: true, orientation });
   };
 
   const handleDrop = async (e) => {
     e.preventDefault();
     const stage = stageRef.current;
     if (!stage) return;
-    
+
     stage.setPointersPositions(e);
     const pointer = stage.getPointerPosition();
-    const dropX = (pointer.x - viewState.x) / viewState.scale;
-    const dropY = (pointer.y - viewState.y) / viewState.scale;
     
+    // Safety check - if pointer is null, use default valid coordinates (center of view)
+    // or just return if we strictly need pointer
+    let dropX = 0;
+    let dropY = 0;
+    
+    if (pointer) {
+      dropX = (pointer.x - viewState.x) / viewState.scale;
+      dropY = (pointer.y - viewState.y) / viewState.scale;
+    } else {
+       // Fallback: Drop at center of view if pointer not available
+       // This prevents crash if drag happens from outside window sometimes
+       dropX = (viewState.x * -1 + (stage.width() / 2)) / viewState.scale;
+       dropY = (viewState.y * -1 + (stage.height() / 2)) / viewState.scale;
+    }
+
     const files = Array.from(e.dataTransfer.files);
     const { addNodes, pushHistory } = useEditorStore.getState();
     const newNodes = [];
 
-    // Dynamic Imports
-    let nanoid, readPsd;
+    // Dynamic Imports for heavy libraries only
+    let readPsd;
     try {
-        const n = await import("nanoid"); nanoid = n.nanoid;
-        const p = await import("ag-psd"); readPsd = p.readPsd;
-    } catch(e) { console.error("Imports failed", e); return; }
+      // defined at top level: import { nanoid } from "nanoid";
+      // Only import heavy PSD library dynamically
+      const p = await import("../utils/psdImport");
+      readPsd = p.parsePsdToNodes; // Use the util function we saw in line 2095
+    } catch (e) {
+      console.error("Imports failed", e);
+      // Don't return, we can still handle images if PSD import fails
+    }
 
     for (const file of files) {
       if (file.type.startsWith("image/")) {
         // Image Handling
         try {
-            const reader = new FileReader();
-            const src = await new Promise(r => { reader.onload = () => r(reader.result); reader.readAsDataURL(file); });
-            const img = new Image();
-            await new Promise(r => { img.onload = r; img.src = src; });
-            
-             let w = img.width; let h = img.height;
-             const maxDim = 1000; // Increased max size for better quality
-             if (w > maxDim || h > maxDim) { const r = w/h; if (w > h) { w = maxDim; h = maxDim/r; } else { h = maxDim; w = maxDim*r; } }
+          const reader = new FileReader();
+          const src = await new Promise((r, reject) => {
+            reader.onload = () => r(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          
+          const img = new Image();
+          await new Promise((r, reject) => {
+            img.onload = r;
+            img.onerror = reject;
+            img.src = src;
+          });
 
-             newNodes.push({
-                 id: nanoid(), type: "image", name: file.name,
-                 x: dropX - w/2, y: dropY - h/2, w, h, src, opacity: 1, rotation: 0, visible: true
-             });
-        } catch(e) { console.error(e); }
-      } 
-      else if (file.name.toLowerCase().endsWith(".psd")) {
-         // PSD Handling - Use centralized import function
-         try {
-             console.log("📄 Importing PSD via drag & drop...");
-             const { parsePsdToNodes } = await import("../utils/psdImport");
-             
-             // Use drop position as center
-             const psdNodes = await parsePsdToNodes(file, { x: dropX, y: dropY });
-             
-             if (psdNodes.length > 0) {
-                 newNodes.push(...psdNodes);
-                 
-                 const groups = psdNodes.filter(n => n.type === "group").length;
-                 const layers = psdNodes.filter(n => n.type === "image").length;
-                 console.log(`✅ Imported ${psdNodes.length} nodes (${groups} groups, ${layers} layers) from PSD`);
-             }
-         } catch(e) {
-             console.error("PSD Import Error:", e);
-             alert("❌ PSD Import Error: " + e.message);
-         }
-       }
+          if (!img.width || !img.height) {
+            console.error("Invalid image dimensions");
+            continue;
+          }
+
+          let w = img.width;
+          let h = img.height;
+          const maxDim = 2000; // Increased max size for better quality
+          
+          // Safety check for crazy large images
+          if (w > 8000 || h > 8000) { 
+             console.warn("Image too large, skipping auto-resize to prevent crash");
+             // Optional: Force resize here or alert user
+          }
+
+          if (w > maxDim || h > maxDim) {
+            const r = w / h;
+            if (w > h) {
+              w = maxDim;
+              h = maxDim / r;
+            } else {
+              h = maxDim;
+              w = maxDim * r;
+            }
+          }
+
+          // Ensure strictly finite numbers
+          if (!Number.isFinite(w) || !Number.isFinite(h) || !Number.isFinite(dropX) || !Number.isFinite(dropY)) {
+             console.error("Invalid coordinates or dimensions calculations");
+             continue;
+          }
+
+          newNodes.push({
+            id: nanoid(),
+            type: "image",
+            name: file.name,
+            x: dropX - w / 2,
+            y: dropY - h / 2,
+            w,
+            h,
+            src,
+            opacity: 1,
+            rotation: 0,
+            visible: true,
+          });
+        } catch (e) {
+          console.error("Error processing file:", file.name, e);
+        }
+      } else if (file.name.toLowerCase().endsWith(".psd")) {
+        // PSD Handling - Use centralized import function
+        try {
+          console.log("📄 Importing PSD via drag & drop...");
+          const { parsePsdToNodes } = await import("../utils/psdImport");
+
+          // Use drop position as center
+          const psdNodes = await parsePsdToNodes(file, { x: dropX, y: dropY });
+
+          if (psdNodes.length > 0) {
+            newNodes.push(...psdNodes);
+
+            const groups = psdNodes.filter((n) => n.type === "group").length;
+            const layers = psdNodes.filter((n) => n.type === "image").length;
+            console.log(
+              `✅ Imported ${psdNodes.length} nodes (${groups} groups, ${layers} layers) from PSD`,
+            );
+          }
+        } catch (e) {
+          console.error("PSD Import Error:", e);
+          alert("❌ PSD Import Error: " + e.message);
+        }
+      }
     }
-    
+
     if (newNodes.length) {
-        addNodes(newNodes);
-        pushHistory();
+      addNodes(newNodes);
+      pushHistory();
     }
   };
 
@@ -1817,301 +2166,340 @@ export default function CanvasStage({ stageRef }) {
         borderRadius: 18,
         overflow: "hidden",
         background: "#464646", // Balanced dark gray (Illustrator-like)
-        display: "grid", 
+        display: "grid",
         gridTemplateColumns: `${RULER_THICKNESS}px 1fr`,
         gridTemplateRows: `${RULER_THICKNESS}px 1fr`,
-        cursor: isPanning ? "grabbing" : (isSpacePressed ? "grab" : "default")
+        cursor: isPanning ? "grabbing" : isSpacePressed ? "grab" : "default",
       }}
       // Global mouse up to catch ruler drops
-      onMouseUp={() => { if(draggingGuide) { 
+      onMouseUp={() => {
+        if (draggingGuide) {
           // Logic duplicated from stage mouse up for safety if mouse leaves stage
-          setDraggingGuide(null); // Simple cancel if dropped outside? or finalize? 
-          // Ideally track mouse globally for guide drop. 
+          setDraggingGuide(null); // Simple cancel if dropped outside? or finalize?
+          // Ideally track mouse globally for guide drop.
           // Let's rely on Stage handler for now, this is fallback cancel
-      }}}
+        }
+      }}
     >
       {/* Corner */}
-      <div 
-        style={{ 
-            gridColumn: '1 / 2',
-            gridRow: '1 / 2',
-            background: '#333', 
-            zIndex: 10,
-            borderBottom: '1px solid #555',
-            borderRight: '1px solid #555' 
-        }} 
-      /> 
-      
+      <div
+        style={{
+          gridColumn: "1 / 2",
+          gridRow: "1 / 2",
+          background: "#333",
+          zIndex: 10,
+          borderBottom: "1px solid #555",
+          borderRight: "1px solid #555",
+        }}
+      />
+
       {/* Top Ruler */}
-      <div style={{ 
-          gridColumn: '2 / 3',
-          gridRow: '1 / 2',
-          overflow: 'hidden', 
-          position: 'relative', 
-          zIndex: 10 
-      }}>
+      <div
+        style={{
+          gridColumn: "2 / 3",
+          gridRow: "1 / 2",
+          overflow: "hidden",
+          position: "relative",
+          zIndex: 10,
+        }}
+      >
         {rulersEnabled && (
-            <div style={{ transform: `translateX(${viewState.x}px)` }}>
-                <Ruler 
-                    orientation="h" 
-                    scale={viewState.scale} 
-                    start={0} 
-                    length={50000} 
-                    onDragGuide={onDragGuideStart}
-                />
-             </div>
+          <div style={{ transform: `translateX(${viewState.x}px)` }}>
+            <Ruler
+              orientation="h"
+              scale={viewState.scale}
+              start={0}
+              length={50000}
+              onDragGuide={onDragGuideStart}
+            />
+          </div>
         )}
       </div>
 
       {/* Left Ruler */}
-      <div style={{ 
-          gridColumn: '1 / 2',
-          gridRow: '2 / 3',
-          overflow: 'hidden', 
-          position: 'relative', 
-          zIndex: 10 
-      }}>
+      <div
+        style={{
+          gridColumn: "1 / 2",
+          gridRow: "2 / 3",
+          overflow: "hidden",
+          position: "relative",
+          zIndex: 10,
+        }}
+      >
         {rulersEnabled && (
-            <div style={{ transform: `translateY(${viewState.y}px)` }}>
-                <Ruler 
-                    orientation="v" 
-                    scale={viewState.scale} 
-                    length={50000} 
-                    onDragGuide={onDragGuideStart}
-                />
-            </div>
+          <div style={{ transform: `translateY(${viewState.y}px)` }}>
+            <Ruler
+              orientation="v"
+              scale={viewState.scale}
+              length={50000}
+              onDragGuide={onDragGuideStart}
+            />
+          </div>
         )}
       </div>
 
       {/* Main Stage Area */}
-      <div 
-        style={{ 
-            gridColumn: '2 / 3',
-            gridRow: '2 / 3',
-            position: 'relative', 
-            overflow: 'hidden' 
+      <div
+        style={{
+          gridColumn: "2 / 3",
+          gridRow: "2 / 3",
+          position: "relative",
+          overflow: "hidden",
         }}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
         onMouseMove={(e) => {
-            // Global guide drag update if over wrapper
-            if(draggingGuide) {
-                 // We need ref to stage to calc coords
-                 // Or just manual calc:
-                 const rect = wrapRef.current.getBoundingClientRect();
-                 const relX = e.clientX - rect.left - RULER_THICKNESS;
-                 const relY = e.clientY - rect.top - RULER_THICKNESS;
-                 const worldX = (relX - viewState.x) / viewState.scale;
-                 const worldY = (relY - viewState.y) / viewState.scale;
-                 
-                 setDraggingGuide(prev => ({ ...prev, currentX: worldX, currentY: worldY }));
-            }
+          // Global guide drag update if over wrapper
+          if (draggingGuide) {
+            // We need ref to stage to calc coords
+            // Or just manual calc:
+            const rect = wrapRef.current.getBoundingClientRect();
+            const relX = e.clientX - rect.left - RULER_THICKNESS;
+            const relY = e.clientY - rect.top - RULER_THICKNESS;
+            const worldX = (relX - viewState.x) / viewState.scale;
+            const worldY = (relY - viewState.y) / viewState.scale;
+
+            setDraggingGuide((prev) => ({
+              ...prev,
+              currentX: worldX,
+              currentY: worldY,
+            }));
+          }
         }}
         onMouseUp={(e) => {
-             if(draggingGuide && draggingGuide.currentX !== undefined) {
-                 const value = draggingGuide.orientation === 'h' ? draggingGuide.currentY : draggingGuide.currentX;
-                 
-                 if (draggingGuide.isNew) {
-                     addGuide({
-                        id: nanoid(),
-                        orientation: draggingGuide.orientation,
-                        pos: Math.round(value),
-                        selected: false
-                    });
-                 } else {
-                      updateGuide(draggingGuide.id, { 
-                         [draggingGuide.orientation === 'h' ? 'y' : 'x']: value 
-                     });
-                 }
-             }
-             setDraggingGuide(null);
+          if (draggingGuide && draggingGuide.currentX !== undefined) {
+            const value =
+              draggingGuide.orientation === "h"
+                ? draggingGuide.currentY
+                : draggingGuide.currentX;
+
+            if (draggingGuide.isNew) {
+              addGuide({
+                id: nanoid(),
+                orientation: draggingGuide.orientation,
+                pos: Math.round(value),
+                selected: false,
+              });
+            } else {
+              updateGuide(draggingGuide.id, {
+                [draggingGuide.orientation === "h" ? "y" : "x"]: value,
+              });
+            }
+          }
+          setDraggingGuide(null);
         }}
       >
-      <Stage
-        width={vw - RULER_THICKNESS} height={vh - RULER_THICKNESS}
-        scaleX={viewState.scale} scaleY={viewState.scale}
-        x={viewState.x} y={viewState.y}
-        onWheel={handleWheel}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        ref={stageRef}
-        draggable={!isSpacePressed && activeTool === 'hand'}
-        style={{ cursor: cursorStyle }}
-      >
-        <Layer>
-          <Group 
-            x={0} 
-            y={0} 
-            scaleX={1} 
-            scaleY={1}
-          >
-            {/* ARTBOARD BACKGROUND (Fill & Shadow only) */}
-            <Rect 
-                x={0} 
-                y={0} 
-                width={page.width} 
-                height={page.height} 
-                fill={page.background || "#ffffff"} 
-                
+        <Stage
+          width={vw - RULER_THICKNESS}
+          height={vh - RULER_THICKNESS}
+          scaleX={viewState.scale}
+          scaleY={viewState.scale}
+          x={viewState.x}
+          y={viewState.y}
+          onWheel={handleWheel}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          ref={stageRef}
+          draggable={!isSpacePressed && activeTool === "hand"}
+          style={{ cursor: cursorStyle }}
+        >
+          <Layer>
+            <Group x={0} y={0} scaleX={1} scaleY={1}>
+              {/* ARTBOARD BACKGROUND (Fill & Shadow only) */}
+              <Rect
+                x={0}
+                y={0}
+                width={page.width}
+                height={page.height}
+                fill={page.background || "#ffffff"}
                 shadowColor="black"
                 shadowBlur={10} // Sharper shadow
-                shadowOpacity={0.5} 
+                shadowOpacity={0.5}
                 shadowOffset={{ x: 0, y: 0 }}
-                
-                listening={false} 
-            />
+                listening={false}
+              />
 
-            {/* Grid Overlay */}
-            {gridEnabled && (
+              {/* Grid Overlay */}
+              {gridEnabled && (
                 <Group listening={false} opacity={0.15}>
-                   {Array.from({ length: Math.ceil(page.width / gridSize) + 1 }).map((_, i) => (
-                      <Line 
-                        key={`v-${i}`} 
-                        points={[i * gridSize, 0, i * gridSize, page.height]} 
-                        stroke="#00a1ff" 
-                        strokeWidth={0.5} 
-                      />
-                   ))}
-                   {Array.from({ length: Math.ceil(page.height / gridSize) + 1 }).map((_, i) => (
-                      <Line 
-                        key={`h-${i}`} 
-                        points={[0, i * gridSize, page.width, i * gridSize]} 
-                        stroke="#00a1ff" 
-                        strokeWidth={0.5} 
-                      />
-                   ))}
+                  {Array.from({
+                    length: Math.ceil(page.width / gridSize) + 1,
+                  }).map((_, i) => (
+                    <Line
+                      key={`v-${i}`}
+                      points={[i * gridSize, 0, i * gridSize, page.height]}
+                      stroke="#00a1ff"
+                      strokeWidth={0.5}
+                    />
+                  ))}
+                  {Array.from({
+                    length: Math.ceil(page.height / gridSize) + 1,
+                  }).map((_, i) => (
+                    <Line
+                      key={`h-${i}`}
+                      points={[0, i * gridSize, page.width, i * gridSize]}
+                      stroke="#00a1ff"
+                      strokeWidth={0.5}
+                    />
+                  ))}
                 </Group>
-            )}
+              )}
 
-            {nodes.map((n) => {
-              if (n.visible === false) {
-                console.log(`🔍 Layer hidden in main loop: ${n.name || n.id}`);
-                return null;
-              }
-              if (n.parentId) return null;
+              {nodes.map((n) => {
+                if (n.visible === false) {
+                  console.log(
+                    `🔍 Layer hidden in main loop: ${n.name || n.id}`,
+                  );
+                  return null;
+                }
+                if (n.parentId) return null;
 
-              // If cropping this node, render differently?
-              // For now, render normally. The Overlay will handle the visual cues.
+                // If cropping this node, render differently?
+                // For now, render normally. The Overlay will handle the visual cues.
 
-              // GROUP node
-              if (n.type === "group") {
+                // GROUP node
+                if (n.type === "group") {
                   // ... existing group rendering ...
-                 const groupChildren = nodes.filter(child => child.parentId === n.id);
-                 const isGroupDraggable = !isSpacePressed && !n.locked;
-                 return (
-                   <Group
-                     key={n.id}
-                     id={`node-${n.id}`}
-                     x={n.x}
-                     y={n.y}
-                     rotation={n.rotation || 0}
-                     opacity={n.opacity ?? 1}
-                     draggable={isGroupDraggable}
-                     onClick={(e) => selectIfAllowed(n, e)}
-                     onTap={(e) => selectIfAllowed(n, e)}
-                     onDragEnd={(e) => onDragEnd(n.id, e)}
-                     onTransformEnd={(e) => onTransformEnd(n.id, e, "group")}
-                   >
-                     {groupChildren.map((child) => renderNode(child))}
-                   </Group>
-                 );
-              }
+                  const groupChildren = nodes.filter(
+                    (child) => child.parentId === n.id,
+                  );
+                  const isGroupDraggable = !isSpacePressed && !n.locked;
+                  return (
+                    <Group
+                      key={n.id}
+                      id={`node-${n.id}`}
+                      x={n.x}
+                      y={n.y}
+                      rotation={n.rotation || 0}
+                      opacity={n.opacity ?? 1}
+                      draggable={isGroupDraggable}
+                      onClick={(e) => selectIfAllowed(n, e)}
+                      onTap={(e) => selectIfAllowed(n, e)}
+                      onDragEnd={(e) => onDragEnd(n.id, e)}
+                      onTransformEnd={(e) => onTransformEnd(n.id, e, "group")}
+                    >
+                      {groupChildren.map((child) => renderNode(child))}
+                    </Group>
+                  );
+                }
 
-              // Regular nodes
-              return renderNode(n);
-            })}
-            
-            {/* GUIDES OVERLAY (Cyan) */}
-            {guidesEnabled && (
+                // Regular nodes
+                return renderNode(n);
+              })}
+
+              {/* GUIDES OVERLAY (Cyan) */}
+              {guidesEnabled && (
                 <>
-                    {/* Render existing guides */}
-                    {guides.map(guide => {
-                        const isVertical = guide.orientation === 'v';
-                        const points = isVertical 
-                            ? [guide.pos, -50000, guide.pos, 50000] // Infinite line
-                            : [-50000, guide.pos, 50000, guide.pos];
-                        
-                        return (
-                            <Line
-                                key={guide.id}
-                                points={points}
-                                stroke="#00FFFF" // Cyan
-                                strokeWidth={1 / viewState.scale} // Constant 1px width
-                                dash={null}
-                                opacity={1}
-                                listening={!guidesLocked} // Allow click selection only if not locked
-                                // Hover effects can be added here
-                            />
-                        );
-                    })}
-                    
-                    {/* Render active dragging guide */}
-                    {draggingGuide && draggingGuide.currentX !== undefined && (
-                         <Line
-                            points={draggingGuide.orientation === 'v' 
-                                ? [draggingGuide.currentX, -50000, draggingGuide.currentX, 50000]
-                                : [-50000, draggingGuide.currentY, 50000, draggingGuide.currentY]
-                            }
-                            stroke="#00FFFF"
-                            strokeWidth={1 / viewState.scale}
-                            dash={[4, 4]} // Dashed while dragging
-                         />
-                    )}
+                  {/* Render existing guides */}
+                  {guides.map((guide) => {
+                    const isVertical = guide.orientation === "v";
+                    const points = isVertical
+                      ? [guide.pos, -50000, guide.pos, 50000] // Infinite line
+                      : [-50000, guide.pos, 50000, guide.pos];
+
+                    return (
+                      <Line
+                        key={guide.id}
+                        points={points}
+                        stroke="#00FFFF" // Cyan
+                        strokeWidth={1 / viewState.scale} // Constant 1px width
+                        dash={null}
+                        opacity={1}
+                        listening={!guidesLocked} // Allow click selection only if not locked
+                        // Hover effects can be added here
+                      />
+                    );
+                  })}
+
+                  {/* Render active dragging guide */}
+                  {draggingGuide && draggingGuide.currentX !== undefined && (
+                    <Line
+                      points={
+                        draggingGuide.orientation === "v"
+                          ? [
+                              draggingGuide.currentX,
+                              -50000,
+                              draggingGuide.currentX,
+                              50000,
+                            ]
+                          : [
+                              -50000,
+                              draggingGuide.currentY,
+                              50000,
+                              draggingGuide.currentY,
+                            ]
+                      }
+                      stroke="#00FFFF"
+                      strokeWidth={1 / viewState.scale}
+                      dash={[4, 4]} // Dashed while dragging
+                    />
+                  )}
                 </>
-            )}
+              )}
 
-            {/* GUIDES OVERLAY (Cyan) */}
-            {guidesEnabled && (
+              {/* GUIDES OVERLAY (Cyan) */}
+              {guidesEnabled && (
                 <>
-                    {/* Render existing guides */}
-                    {guides.map(guide => {
-                        const isVertical = guide.orientation === 'v';
-                        const points = isVertical 
-                            ? [guide.pos, -50000, guide.pos, 50000] 
-                            : [-50000, guide.pos, 50000, guide.pos];
-                        
-                        // Check if this specific guide is being dragged
-                        const isDraggingStart = draggingGuide && draggingGuide.id === guide.id;
-                        
-                        return (
-                            <Group key={guide.id}>
-                                {/* Interaction Hit Area (Thicker transparent line) */}
-                                <Line
-                                    points={points}
-                                    stroke="transparent"
-                                    strokeWidth={10 / viewState.scale} // Easier to grab
-                                    listening={!guidesLocked}
-                                    onMouseEnter={e => {
-                                        const container = e.target.getStage().container();
-                                        container.style.cursor = isVertical ? "col-resize" : "row-resize";
-                                    }}
-                                    onMouseLeave={e => {
-                                        if(!draggingGuide) {
-                                            const container = e.target.getStage().container();
-                                            container.style.cursor = isPanning ? "grabbing" : (isSpacePressed ? "grab" : "default");
-                                        }
-                                    }}
-                                    onMouseDown={(e) => {
-                                        if (guidesLocked) return;
-                                        e.cancelBubble = true;
-                                        setDraggingGuide({ isNew: false, id: guide.id, orientation: guide.orientation });
-                                    }}
-                                />
-                                {/* Visible Line */}
-                                <Line
-                                    points={points}
-                                    stroke={guide.selected ? "#0000FF" : "#00FFFF"} // Darker blue if selected (Illustrator behavior?) or just Keep Cyan
-                                    strokeWidth={1 / viewState.scale}
-                                    dash={null}
-                                    opacity={1}
-                                    listening={false}
-                                />
-                            </Group>
-                        );
-                    })}
-                    
-                    {/* Render active dragging guide (Ghost or Actual?) 
+                  {/* Render existing guides */}
+                  {guides.map((guide) => {
+                    const isVertical = guide.orientation === "v";
+                    const points = isVertical
+                      ? [guide.pos, -50000, guide.pos, 50000]
+                      : [-50000, guide.pos, 50000, guide.pos];
+
+                    // Check if this specific guide is being dragged
+                    const isDraggingStart =
+                      draggingGuide && draggingGuide.id === guide.id;
+
+                    return (
+                      <Group key={guide.id}>
+                        {/* Interaction Hit Area (Thicker transparent line) */}
+                        <Line
+                          points={points}
+                          stroke="transparent"
+                          strokeWidth={10 / viewState.scale} // Easier to grab
+                          listening={!guidesLocked}
+                          onMouseEnter={(e) => {
+                            const container = e.target.getStage().container();
+                            container.style.cursor = isVertical
+                              ? "col-resize"
+                              : "row-resize";
+                          }}
+                          onMouseLeave={(e) => {
+                            if (!draggingGuide) {
+                              const container = e.target.getStage().container();
+                              container.style.cursor = isPanning
+                                ? "grabbing"
+                                : isSpacePressed
+                                  ? "grab"
+                                  : "default";
+                            }
+                          }}
+                          onMouseDown={(e) => {
+                            if (guidesLocked) return;
+                            e.cancelBubble = true;
+                            setDraggingGuide({
+                              isNew: false,
+                              id: guide.id,
+                              orientation: guide.orientation,
+                            });
+                          }}
+                        />
+                        {/* Visible Line */}
+                        <Line
+                          points={points}
+                          stroke={guide.selected ? "#0000FF" : "#00FFFF"} // Darker blue if selected (Illustrator behavior?) or just Keep Cyan
+                          strokeWidth={1 / viewState.scale}
+                          dash={null}
+                          opacity={1}
+                          listening={false}
+                        />
+                      </Group>
+                    );
+                  })}
+
+                  {/* Render active dragging guide (Ghost or Actual?) 
                         If moving existing, we update state directly or show ghost? 
                         Illustrator moves the line. 
                         Let's just show a dashed line at current drag pos for feedback 
@@ -2119,37 +2507,68 @@ export default function CanvasStage({ stageRef }) {
                         OR live update? Live update + performance might be issue. 
                         Let's use a "Ghost" line for drag feedback. 
                     */}
-                    {draggingGuide && draggingGuide.currentX !== undefined && (
-                         <>
-                             <Line
-                                points={draggingGuide.orientation === 'v' 
-                                    ? [draggingGuide.currentX, -50000, draggingGuide.currentX, 50000]
-                                    : [-50000, draggingGuide.currentY, 50000, draggingGuide.currentY]
-                                }
-                                stroke="#00FFFF"
-                                strokeWidth={1 / viewState.scale}
-                                dash={[4, 4]} 
-                             />
-                             {/* Position Tooltip */}
-                             <Group 
-                                x={(draggingGuide.orientation === 'v' ? draggingGuide.currentX : viewState.x + 10/viewState.scale) + 10/viewState.scale} 
-                                y={(draggingGuide.orientation === 'h' ? draggingGuide.currentY : viewState.y + 10/viewState.scale) + 10/viewState.scale}
-                             >
-                                 <Rect width={60/viewState.scale} height={20/viewState.scale} fill="#000" cornerRadius={4/viewState.scale} opacity={0.8} />
-                                 <Text 
-                                    text={Math.round(draggingGuide.orientation === 'h' ? draggingGuide.currentY : draggingGuide.currentX)}
-                                    fill="white"
-                                    fontSize={12/viewState.scale}
-                                    padding={4/viewState.scale}
-                                 />
-                             </Group>
-                         </>
-                    )}
+                  {draggingGuide && draggingGuide.currentX !== undefined && (
+                    <>
+                      <Line
+                        points={
+                          draggingGuide.orientation === "v"
+                            ? [
+                                draggingGuide.currentX,
+                                -50000,
+                                draggingGuide.currentX,
+                                50000,
+                              ]
+                            : [
+                                -50000,
+                                draggingGuide.currentY,
+                                50000,
+                                draggingGuide.currentY,
+                              ]
+                        }
+                        stroke="#00FFFF"
+                        strokeWidth={1 / viewState.scale}
+                        dash={[4, 4]}
+                      />
+                      {/* Position Tooltip */}
+                      <Group
+                        x={
+                          (draggingGuide.orientation === "v"
+                            ? draggingGuide.currentX
+                            : viewState.x + 10 / viewState.scale) +
+                          10 / viewState.scale
+                        }
+                        y={
+                          (draggingGuide.orientation === "h"
+                            ? draggingGuide.currentY
+                            : viewState.y + 10 / viewState.scale) +
+                          10 / viewState.scale
+                        }
+                      >
+                        <Rect
+                          width={60 / viewState.scale}
+                          height={20 / viewState.scale}
+                          fill="#000"
+                          cornerRadius={4 / viewState.scale}
+                          opacity={0.8}
+                        />
+                        <Text
+                          text={Math.round(
+                            draggingGuide.orientation === "h"
+                              ? draggingGuide.currentY
+                              : draggingGuide.currentX,
+                          )}
+                          fill="white"
+                          fontSize={12 / viewState.scale}
+                          padding={4 / viewState.scale}
+                        />
+                      </Group>
+                    </>
+                  )}
                 </>
-            )}
+              )}
 
-            {/* ARTBOARD BORDER OVERLAY (Always visible on top) */}
-            <Rect
+              {/* ARTBOARD BORDER OVERLAY (Always visible on top) */}
+              <Rect
                 x={0}
                 y={0}
                 width={page.width}
@@ -2158,401 +2577,597 @@ export default function CanvasStage({ stageRef }) {
                 stroke="#000000"
                 strokeWidth={1}
                 listening={false}
-            />
-
-            {/* Marquee Selection Overlay */}
-            {marquee && (
-              <Rect
-                x={marquee.x}
-                y={marquee.y}
-                width={marquee.width}
-                height={marquee.height}
-                fill="rgba(0, 161, 255, 0.3)"
-                stroke="#00a1ff"
-                strokeWidth={1}
-                listening={false}
               />
-            )}
 
-            {/* CROP OVERLAY SYSTEM */}
-            {activeTool === 'crop' && selectedNode && selectedNode.type === 'image' && cropRect && (
-                <Group x={selectedNode.x} y={selectedNode.y}>
+              {/* Marquee Selection Overlay */}
+              {marquee && (
+                <Rect
+                  x={marquee.x}
+                  y={marquee.y}
+                  width={marquee.width}
+                  height={marquee.height}
+                  fill="rgba(0, 161, 255, 0.3)"
+                  stroke="#00a1ff"
+                  strokeWidth={1}
+                  listening={false}
+                />
+              )}
+
+              {/* CROP OVERLAY SYSTEM */}
+              {activeTool === "crop" &&
+                selectedNode &&
+                selectedNode.type === "image" &&
+                cropRect && (
+                  <Group x={selectedNode.x} y={selectedNode.y}>
                     {/* 1. Dimmer Background (Visual cue of what will be removed) */}
                     {/* Top */}
-                    <Rect x={0} y={0} width={selectedNode.w} height={cropRect.y} fill="rgba(0,0,0,0.5)" listening={false} />
+                    <Rect
+                      x={0}
+                      y={0}
+                      width={selectedNode.w}
+                      height={cropRect.y}
+                      fill="rgba(0,0,0,0.5)"
+                      listening={false}
+                    />
                     {/* Bottom */}
-                    <Rect x={0} y={cropRect.y + cropRect.height} width={selectedNode.w} height={selectedNode.h - (cropRect.y + cropRect.height)} fill="rgba(0,0,0,0.5)" listening={false} />
+                    <Rect
+                      x={0}
+                      y={cropRect.y + cropRect.height}
+                      width={selectedNode.w}
+                      height={selectedNode.h - (cropRect.y + cropRect.height)}
+                      fill="rgba(0,0,0,0.5)"
+                      listening={false}
+                    />
                     {/* Left */}
-                    <Rect x={0} y={cropRect.y} width={cropRect.x} height={cropRect.height} fill="rgba(0,0,0,0.5)" listening={false} />
+                    <Rect
+                      x={0}
+                      y={cropRect.y}
+                      width={cropRect.x}
+                      height={cropRect.height}
+                      fill="rgba(0,0,0,0.5)"
+                      listening={false}
+                    />
                     {/* Right */}
-                    <Rect x={cropRect.x + cropRect.width} y={cropRect.y} width={selectedNode.w - (cropRect.x + cropRect.width)} height={cropRect.height} fill="rgba(0,0,0,0.5)" listening={false} />
+                    <Rect
+                      x={cropRect.x + cropRect.width}
+                      y={cropRect.y}
+                      width={selectedNode.w - (cropRect.x + cropRect.width)}
+                      height={cropRect.height}
+                      fill="rgba(0,0,0,0.5)"
+                      listening={false}
+                    />
 
                     {/* 2. The Crop Selection Box */}
                     <Rect
-                        x={cropRect.x}
-                        y={cropRect.y}
-                        width={cropRect.width}
-                        height={cropRect.height}
-                        stroke="#fff"
-                        strokeWidth={1 / viewState.scale}
-                        dash={[4, 4]}
-                        strokeDashoffset={2}
-                        listening={false}
+                      x={cropRect.x}
+                      y={cropRect.y}
+                      width={cropRect.width}
+                      height={cropRect.height}
+                      stroke="#fff"
+                      strokeWidth={1 / viewState.scale}
+                      dash={[4, 4]}
+                      strokeDashoffset={2}
+                      listening={false}
                     />
-                    
+
                     {/* 3. Rule of Thirds Grid */}
                     <Group x={cropRect.x} y={cropRect.y} listening={false}>
-                         {/* Verticals */}
-                         <Rect x={cropRect.width / 3} y={0} width={1 / viewState.scale} height={cropRect.height} fill="rgba(255,255,255,0.3)" />
-                         <Rect x={(cropRect.width / 3) * 2} y={0} width={1 / viewState.scale} height={cropRect.height} fill="rgba(255,255,255,0.3)" />
-                         {/* Horizontals */}
-                         <Rect x={0} y={cropRect.height / 3} width={cropRect.width} height={1 / viewState.scale} fill="rgba(255,255,255,0.3)" />
-                         <Rect x={0} y={(cropRect.height / 3) * 2} width={cropRect.width} height={1 / viewState.scale} fill="rgba(255,255,255,0.3)" />
+                      {/* Verticals */}
+                      <Rect
+                        x={cropRect.width / 3}
+                        y={0}
+                        width={1 / viewState.scale}
+                        height={cropRect.height}
+                        fill="rgba(255,255,255,0.3)"
+                      />
+                      <Rect
+                        x={(cropRect.width / 3) * 2}
+                        y={0}
+                        width={1 / viewState.scale}
+                        height={cropRect.height}
+                        fill="rgba(255,255,255,0.3)"
+                      />
+                      {/* Horizontals */}
+                      <Rect
+                        x={0}
+                        y={cropRect.height / 3}
+                        width={cropRect.width}
+                        height={1 / viewState.scale}
+                        fill="rgba(255,255,255,0.3)"
+                      />
+                      <Rect
+                        x={0}
+                        y={(cropRect.height / 3) * 2}
+                        width={cropRect.width}
+                        height={1 / viewState.scale}
+                        fill="rgba(255,255,255,0.3)"
+                      />
                     </Group>
 
                     {/* 4. Interactive Handles */}
                     {/* Helper to render handle */}
-                    {['nw', 'ne', 'sw', 'se'].map((pos) => {
-                        const size = 12 / viewState.scale;
-                        let hx = 0, hy = 0;
-                        if (pos.includes('e')) hx = cropRect.width;
-                        if (pos.includes('s')) hy = cropRect.height;
-                        
-                        return (
-                            <Rect
-                                key={pos}
-                                x={cropRect.x + hx - size/2}
-                                y={cropRect.y + hy - size/2}
-                                width={size}
-                                height={size}
-                                fill="#fff"
-                                stroke="#000"
-                                strokeWidth={1}
-                                draggable
-                                onDragMove={(e) => {
-                                    // Handle Drag Logic
-                                    const node = e.target;
-                                    // local pos relative to Group (which is at selectedNode.x/y)
-                                    // But drag gives us new absolute position? No, usage inside Group is tricky with drag.
-                                    // Easier: Use absolute mouse pos or delta. 
-                                    // KONVA TRICK: reset position and calculate delta manual or use local coordinates.
-                                    
-                                    // Let's rely on node.x() / node.y() which are updated by drag.
-                                    // We need to clamp to image bounds.
-                                    
-                                    const box = node.getClientRect({ relativeTo: node.getParent() });
-                                    const pg = e.target.getParent();
-                                    const pt = pg.getRelativePointerPosition(); 
-                                    
-                                    // Simple logic: updating rect based on corner pulled
-                                    let newX = cropRect.x;
-                                    let newY = cropRect.y;
-                                    let newW = cropRect.width;
-                                    let newH = cropRect.height;
-                                    
-                                    // Use pointer position for smoother drag
-                                    if (!pt) return;
-                                    
-                                    if (pos === 'nw') {
-                                        newX = Math.max(0, Math.min(pt.x, cropRect.x + cropRect.width - 20));
-                                        newY = Math.max(0, Math.min(pt.y, cropRect.y + cropRect.height - 20));
-                                        newW = cropRect.width + (cropRect.x - newX);
-                                        newH = cropRect.height + (cropRect.y - newY);
-                                    } else if (pos === 'ne') {
-                                        const maxX = selectedNode.w;
-                                        newX = cropRect.x; 
-                                        newY = Math.max(0, Math.min(pt.y, cropRect.y + cropRect.height - 20));
-                                        newW = Math.max(20, Math.min(pt.x - cropRect.x, maxX - cropRect.x));
-                                        newH = cropRect.height + (cropRect.y - newY);
-                                    } else if (pos === 'sw') {
-                                        const maxY = selectedNode.h;
-                                        newX = Math.max(0, Math.min(pt.x, cropRect.x + cropRect.width - 20));
-                                        newY = cropRect.y;
-                                        newW = cropRect.width + (cropRect.x - newX);
-                                        newH = Math.max(20, Math.min(pt.y - cropRect.y, maxY - cropRect.y));
-                                    } else if (pos === 'se') {
-                                        const maxX = selectedNode.w;
-                                        const maxY = selectedNode.h;
-                                        newX = cropRect.x;
-                                        newY = cropRect.y;
-                                        newW = Math.max(20, Math.min(pt.x - newX, maxX - newX));
-                                        newH = Math.max(20, Math.min(pt.y - newY, maxY - newY));
-                                    }
-                                    
-                                    setCropRect({ x: newX, y: newY, width: newW, height: newH });
-                                    
-                                    // Reset handle position to prevent drift visually (since we re-render handles at new rect pos)
-                                    node.position({
-                                         x: newX + (pos.includes('e') ? newW : 0) - size/2,
-                                         y: newY + (pos.includes('s') ? newH : 0) - size/2
-                                    });
-                                }}
-                            />
-                        );
+                    {["nw", "ne", "sw", "se"].map((pos) => {
+                      const size = 12 / viewState.scale;
+                      let hx = 0,
+                        hy = 0;
+                      if (pos.includes("e")) hx = cropRect.width;
+                      if (pos.includes("s")) hy = cropRect.height;
+
+                      return (
+                        <Rect
+                          key={pos}
+                          x={cropRect.x + hx - size / 2}
+                          y={cropRect.y + hy - size / 2}
+                          width={size}
+                          height={size}
+                          fill="#fff"
+                          stroke="#000"
+                          strokeWidth={1}
+                          draggable
+                          onDragMove={(e) => {
+                            // Handle Drag Logic
+                            const node = e.target;
+                            // local pos relative to Group (which is at selectedNode.x/y)
+                            // But drag gives us new absolute position? No, usage inside Group is tricky with drag.
+                            // Easier: Use absolute mouse pos or delta.
+                            // KONVA TRICK: reset position and calculate delta manual or use local coordinates.
+
+                            // Let's rely on node.x() / node.y() which are updated by drag.
+                            // We need to clamp to image bounds.
+
+                            const box = node.getClientRect({
+                              relativeTo: node.getParent(),
+                            });
+                            const pg = e.target.getParent();
+                            const pt = pg.getRelativePointerPosition();
+
+                            // Simple logic: updating rect based on corner pulled
+                            let newX = cropRect.x;
+                            let newY = cropRect.y;
+                            let newW = cropRect.width;
+                            let newH = cropRect.height;
+
+                            // Use pointer position for smoother drag
+                            if (!pt) return;
+
+                            if (pos === "nw") {
+                              newX = Math.max(
+                                0,
+                                Math.min(
+                                  pt.x,
+                                  cropRect.x + cropRect.width - 20,
+                                ),
+                              );
+                              newY = Math.max(
+                                0,
+                                Math.min(
+                                  pt.y,
+                                  cropRect.y + cropRect.height - 20,
+                                ),
+                              );
+                              newW = cropRect.width + (cropRect.x - newX);
+                              newH = cropRect.height + (cropRect.y - newY);
+                            } else if (pos === "ne") {
+                              const maxX = selectedNode.w;
+                              newX = cropRect.x;
+                              newY = Math.max(
+                                0,
+                                Math.min(
+                                  pt.y,
+                                  cropRect.y + cropRect.height - 20,
+                                ),
+                              );
+                              newW = Math.max(
+                                20,
+                                Math.min(pt.x - cropRect.x, maxX - cropRect.x),
+                              );
+                              newH = cropRect.height + (cropRect.y - newY);
+                            } else if (pos === "sw") {
+                              const maxY = selectedNode.h;
+                              newX = Math.max(
+                                0,
+                                Math.min(
+                                  pt.x,
+                                  cropRect.x + cropRect.width - 20,
+                                ),
+                              );
+                              newY = cropRect.y;
+                              newW = cropRect.width + (cropRect.x - newX);
+                              newH = Math.max(
+                                20,
+                                Math.min(pt.y - cropRect.y, maxY - cropRect.y),
+                              );
+                            } else if (pos === "se") {
+                              const maxX = selectedNode.w;
+                              const maxY = selectedNode.h;
+                              newX = cropRect.x;
+                              newY = cropRect.y;
+                              newW = Math.max(
+                                20,
+                                Math.min(pt.x - newX, maxX - newX),
+                              );
+                              newH = Math.max(
+                                20,
+                                Math.min(pt.y - newY, maxY - newY),
+                              );
+                            }
+
+                            setCropRect({
+                              x: newX,
+                              y: newY,
+                              width: newW,
+                              height: newH,
+                            });
+
+                            // Reset handle position to prevent drift visually (since we re-render handles at new rect pos)
+                            node.position({
+                              x:
+                                newX +
+                                (pos.includes("e") ? newW : 0) -
+                                size / 2,
+                              y:
+                                newY +
+                                (pos.includes("s") ? newH : 0) -
+                                size / 2,
+                            });
+                          }}
+                        />
+                      );
                     })}
 
                     {/* 5. Tool Buttons (Apply / Cancel) */}
-                    <Group 
-                        x={cropRect.x + cropRect.width / 2 - (30 / viewState.scale)} 
-                        y={cropRect.y + cropRect.height + (20 / viewState.scale)}
-                        onClick={(e) => { e.cancelBubble = true; }} 
+                    <Group
+                      x={cropRect.x + cropRect.width / 2 - 30 / viewState.scale}
+                      y={cropRect.y + cropRect.height + 20 / viewState.scale}
+                      onClick={(e) => {
+                        e.cancelBubble = true;
+                      }}
                     >
-                         {/* Cancel Button (X) */}
-                         <Group 
-                            x={0} y={0} 
-                            onClick={(e) => { 
-                                e.cancelBubble = true; 
-                                setActiveTool('select');
-                            }}
-                            onMouseEnter={e => { e.target.getStage().container().style.cursor = "pointer"; }}
-                            onMouseLeave={e => { e.target.getStage().container().style.cursor = "default"; }}
-                         >
-                            <Circle radius={18 / viewState.scale} fill="#ff4444" stroke="#fff" strokeWidth={2 / viewState.scale} />
-                            <Text text="✕" fontSize={20 / viewState.scale} fill="#fff" x={-7 / viewState.scale} y={-9 / viewState.scale} listening={false} />
-                         </Group>
+                      {/* Cancel Button (X) */}
+                      <Group
+                        x={0}
+                        y={0}
+                        onClick={(e) => {
+                          e.cancelBubble = true;
+                          setActiveTool("select");
+                        }}
+                        onMouseEnter={(e) => {
+                          e.target.getStage().container().style.cursor =
+                            "pointer";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.target.getStage().container().style.cursor =
+                            "default";
+                        }}
+                      >
+                        <Circle
+                          radius={18 / viewState.scale}
+                          fill="#ff4444"
+                          stroke="#fff"
+                          strokeWidth={2 / viewState.scale}
+                        />
+                        <Text
+                          text="✕"
+                          fontSize={20 / viewState.scale}
+                          fill="#fff"
+                          x={-7 / viewState.scale}
+                          y={-9 / viewState.scale}
+                          listening={false}
+                        />
+                      </Group>
 
-                         {/* Apply Button (Check) */}
-                         <Group 
-                            x={60 / viewState.scale} y={0}
-                            onClick={(e) => {
-                                e.cancelBubble = true;
-                                // TRIGGER APPLY LOGIC
-                                const stage = stageRef.current;
-                                const groupNode = stage?.findOne(`#node-${selectedNode.id}`);
-                                const imageNode = groupNode?.findOne('Image'); 
-                                if (imageNode) {
-                                    const nativeImg = imageNode.image();
-                                    if (nativeImg) {
-                                        const currentDisplayWidth = selectedNode.w;
-                                        const currentDisplayHeight = selectedNode.h;
-                                        const sourceW = selectedNode.cropWidth || nativeImg.naturalWidth;
-                                        const sourceH = selectedNode.cropHeight || nativeImg.naturalHeight;
-                                        const ratioX = sourceW / currentDisplayWidth;
-                                        const ratioY = sourceH / currentDisplayHeight;
-                                        const finalCropX = (selectedNode.cropX || 0) + (cropRect.x * ratioX);
-                                        const finalCropY = (selectedNode.cropY || 0) + (cropRect.y * ratioY);
-                                        const finalCropW = cropRect.width * ratioX;
-                                        const finalCropH = cropRect.height * ratioY;
-                                        
-                                        console.log('Crop Apply:', { 
-                                            display: { w: currentDisplayWidth, h: currentDisplayHeight },
-                                            source: { w: sourceW, h: sourceH },
-                                            ratio: { x: ratioX, y: ratioY },
-                                            cropRect,
-                                            final: { x: finalCropX, y: finalCropY, w: finalCropW, h: finalCropH }
-                                        });
-                                        
-                                        updateNode(selectedNode.id, {
-                                            cropX: finalCropX, 
-                                            cropY: finalCropY,
-                                            cropWidth: finalCropW, 
-                                            cropHeight: finalCropH,
-                                            w: cropRect.width, 
-                                            h: cropRect.height,
-                                        }, { withHistory: true });
-                                        setActiveTool('select');
-                                    }
-                                }
-                            }}
-                            onMouseEnter={e => { e.target.getStage().container().style.cursor = "pointer"; }}
-                            onMouseLeave={e => { e.target.getStage().container().style.cursor = "default"; }}
-                         >
-                            <Circle radius={18 / viewState.scale} fill="#44cc44" stroke="#fff" strokeWidth={2 / viewState.scale} />
-                            <Text text="✓" fontSize={20 / viewState.scale} fill="#fff" x={-7 / viewState.scale} y={-9 / viewState.scale} listening={false} />
-                         </Group>
+                      {/* Apply Button (Check) */}
+                      <Group
+                        x={60 / viewState.scale}
+                        y={0}
+                        onClick={(e) => {
+                          e.cancelBubble = true;
+                          // TRIGGER APPLY LOGIC
+                          const stage = stageRef.current;
+                          const groupNode = stage?.findOne(
+                            `#node-${selectedNode.id}`,
+                          );
+                          const imageNode = groupNode?.findOne("Image");
+                          if (imageNode) {
+                            const nativeImg = imageNode.image();
+                            if (nativeImg) {
+                              const currentDisplayWidth = selectedNode.w;
+                              const currentDisplayHeight = selectedNode.h;
+                              const sourceW =
+                                selectedNode.cropWidth ||
+                                nativeImg.naturalWidth;
+                              const sourceH =
+                                selectedNode.cropHeight ||
+                                nativeImg.naturalHeight;
+                              const ratioX = sourceW / currentDisplayWidth;
+                              const ratioY = sourceH / currentDisplayHeight;
+                              const finalCropX =
+                                (selectedNode.cropX || 0) + cropRect.x * ratioX;
+                              const finalCropY =
+                                (selectedNode.cropY || 0) + cropRect.y * ratioY;
+                              const finalCropW = cropRect.width * ratioX;
+                              const finalCropH = cropRect.height * ratioY;
+
+                              console.log("Crop Apply:", {
+                                display: {
+                                  w: currentDisplayWidth,
+                                  h: currentDisplayHeight,
+                                },
+                                source: { w: sourceW, h: sourceH },
+                                ratio: { x: ratioX, y: ratioY },
+                                cropRect,
+                                final: {
+                                  x: finalCropX,
+                                  y: finalCropY,
+                                  w: finalCropW,
+                                  h: finalCropH,
+                                },
+                              });
+
+                              updateNode(
+                                selectedNode.id,
+                                {
+                                  cropX: finalCropX,
+                                  cropY: finalCropY,
+                                  cropWidth: finalCropW,
+                                  cropHeight: finalCropH,
+                                  w: cropRect.width,
+                                  h: cropRect.height,
+                                },
+                                { withHistory: true },
+                              );
+                              setActiveTool("select");
+                            }
+                          }
+                        }}
+                        onMouseEnter={(e) => {
+                          e.target.getStage().container().style.cursor =
+                            "pointer";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.target.getStage().container().style.cursor =
+                            "default";
+                        }}
+                      >
+                        <Circle
+                          radius={18 / viewState.scale}
+                          fill="#44cc44"
+                          stroke="#fff"
+                          strokeWidth={2 / viewState.scale}
+                        />
+                        <Text
+                          text="✓"
+                          fontSize={20 / viewState.scale}
+                          fill="#fff"
+                          x={-7 / viewState.scale}
+                          y={-9 / viewState.scale}
+                          listening={false}
+                        />
+                      </Group>
                     </Group>
-               </Group>
-             )}
-
-          </Group>
-
-          {/* Pen Tool Preview - bezier path, handles, and anchor points (INSIDE main Group for Layer rendering) */}
-          {activeTool === 'pen' && penToolState && penToolState.points.length > 0 && (
-            <Group listening={false}>
-              {/* Draw the path */}
-              <Path
-                data={penToolRef.current.getPathData()}
-                stroke={penToolState.strokeColor || '#000000'}
-                strokeWidth={2}
-                fill="transparent"
-                lineCap="round"
-                lineJoin="round"
-              />
-              
-              {/* Preview line from last point to mouse */}
-              {penToolState.isDrawing && penToolState.previewPoint && penToolState.points.length > 0 && (
-                <Line
-                  points={[
-                    penToolState.points[penToolState.points.length - 1].x,
-                    penToolState.points[penToolState.points.length - 1].y,
-                    penToolState.previewPoint.x,
-                    penToolState.previewPoint.y
-                  ]}
-                  stroke="#888"
-                  strokeWidth={1}
-                  dash={[4, 4]}
-                />
-              )}
-              
-              {/* Draw bezier handles */}
-              {penToolState.points.map((point, idx) => (
-                <Group key={`handles-${idx}`}>
-                  {/* Handle In line */}
-                  {point.handleIn && (
-                    <>
-                      <Line
-                        points={[point.handleIn.x, point.handleIn.y, point.x, point.y]}
-                        stroke="#3b82f6"
-                        strokeWidth={1}
-                      />
-                      <Circle
-                        x={point.handleIn.x}
-                        y={point.handleIn.y}
-                        radius={4}
-                        fill="#3b82f6"
-                        stroke="#fff"
-                        strokeWidth={1}
-                      />
-                    </>
-                  )}
-                  {/* Handle Out line */}
-                  {point.handleOut && (
-                    <>
-                      <Line
-                        points={[point.x, point.y, point.handleOut.x, point.handleOut.y]}
-                        stroke="#3b82f6"
-                        strokeWidth={1}
-                      />
-                      <Circle
-                        x={point.handleOut.x}
-                        y={point.handleOut.y}
-                        radius={4}
-                        fill="#3b82f6"
-                        stroke="#fff"
-                        strokeWidth={1}
-                      />
-                    </>
-                  )}
-                </Group>
-              ))}
-              
-              {/* Draw anchor points on top */}
-              {penToolState.points.map((point, idx) => (
-                <Group key={`anchor-${idx}`}>
-                  {/* Anchor point */}
-                  <Rect
-                    x={point.x - 4}
-                    y={point.y - 4}
-                    width={8}
-                    height={8}
-                    fill={point.type === 'smooth' ? '#3b82f6' : '#fff'}
-                    stroke={idx === 0 ? '#22c55e' : '#3b82f6'}
-                    strokeWidth={2}
-                  />
-                </Group>
-              ))}
+                  </Group>
+                )}
             </Group>
-          )}
 
-          {/* Selection Overlay (Magic Wand etc) */}
-          {selectionOverlay && (
-              <Layer listening={false}>
-                  {/* Render as semi-transparent red overlay like Quick Mask */}
-                  <KonvaImage 
-                    image={selectionOverlay} 
-                    opacity={0.3} 
-                    globalCompositeOperation="source-over"
+            {/* Pen Tool Preview - bezier path, handles, and anchor points (INSIDE main Group for Layer rendering) */}
+            {activeTool === "pen" &&
+              penToolState &&
+              penToolState.points.length > 0 && (
+                <Group listening={false}>
+                  {/* Draw the path */}
+                  <Path
+                    data={penToolRef.current.getPathData()}
+                    stroke={penToolState.strokeColor || "#000000"}
+                    strokeWidth={2}
+                    fill="transparent"
+                    lineCap="round"
+                    lineJoin="round"
                   />
-                  {/* Add border/stroke effect if possible, or just the overlay is enough for now */}
-              </Layer>
-          )}
 
-          {/* Transformer - Hide if cropping */}
-          {activeTool !== 'crop' && (
+                  {/* Preview line from last point to mouse */}
+                  {penToolState.isDrawing &&
+                    penToolState.previewPoint &&
+                    penToolState.points.length > 0 && (
+                      <Line
+                        points={[
+                          penToolState.points[penToolState.points.length - 1].x,
+                          penToolState.points[penToolState.points.length - 1].y,
+                          penToolState.previewPoint.x,
+                          penToolState.previewPoint.y,
+                        ]}
+                        stroke="#888"
+                        strokeWidth={1}
+                        dash={[4, 4]}
+                      />
+                    )}
+
+                  {/* Draw bezier handles */}
+                  {penToolState.points.map((point, idx) => (
+                    <Group key={`handles-${idx}`}>
+                      {/* Handle In line */}
+                      {point.handleIn && (
+                        <>
+                          <Line
+                            points={[
+                              point.handleIn.x,
+                              point.handleIn.y,
+                              point.x,
+                              point.y,
+                            ]}
+                            stroke="#3b82f6"
+                            strokeWidth={1}
+                          />
+                          <Circle
+                            x={point.handleIn.x}
+                            y={point.handleIn.y}
+                            radius={4}
+                            fill="#3b82f6"
+                            stroke="#fff"
+                            strokeWidth={1}
+                          />
+                        </>
+                      )}
+                      {/* Handle Out line */}
+                      {point.handleOut && (
+                        <>
+                          <Line
+                            points={[
+                              point.x,
+                              point.y,
+                              point.handleOut.x,
+                              point.handleOut.y,
+                            ]}
+                            stroke="#3b82f6"
+                            strokeWidth={1}
+                          />
+                          <Circle
+                            x={point.handleOut.x}
+                            y={point.handleOut.y}
+                            radius={4}
+                            fill="#3b82f6"
+                            stroke="#fff"
+                            strokeWidth={1}
+                          />
+                        </>
+                      )}
+                    </Group>
+                  ))}
+
+                  {/* Draw anchor points on top */}
+                  {penToolState.points.map((point, idx) => (
+                    <Group key={`anchor-${idx}`}>
+                      {/* Anchor point */}
+                      <Rect
+                        x={point.x - 4}
+                        y={point.y - 4}
+                        width={8}
+                        height={8}
+                        fill={point.type === "smooth" ? "#3b82f6" : "#fff"}
+                        stroke={idx === 0 ? "#22c55e" : "#3b82f6"}
+                        strokeWidth={2}
+                      />
+                    </Group>
+                  ))}
+                </Group>
+              )}
+
+            {/* Selection Overlay (Magic Wand etc) */}
+            {selectionOverlay && (
+              <Layer listening={false}>
+                {/* Render as semi-transparent red overlay like Quick Mask */}
+                <KonvaImage
+                  image={selectionOverlay}
+                  opacity={0.3}
+                  globalCompositeOperation="source-over"
+                />
+                {/* Add border/stroke effect if possible, or just the overlay is enough for now */}
+              </Layer>
+            )}
+
+            {/* Transformer - Hide if cropping */}
+            {activeTool !== "crop" && (
               <Transformer
                 ref={trRef}
                 rotateEnabled
-                enabledAnchors={["top-left","top-center","top-right","middle-left","middle-right","bottom-left","bottom-center","bottom-right"]}
+                enabledAnchors={[
+                  "top-left",
+                  "top-center",
+                  "top-right",
+                  "middle-left",
+                  "middle-right",
+                  "bottom-left",
+                  "bottom-center",
+                  "bottom-right",
+                ]}
                 boundBoxFunc={(oldBox, newBox) => {
                   if (newBox.width < 10 || newBox.height < 10) return oldBox;
                   return newBox;
                 }}
               />
-          )}
-        </Layer>
-      </Stage>
-      
-      {/* Inline Text Editing Overlay */}
-      {editingTextId && (() => {
-        const editingNode = nodes.find(n => n.id === editingTextId);
-        if (!editingNode) return null;
-        
-        const screenX = editingNode.x * viewState.scale + viewState.x + RULER_THICKNESS;
-        const screenY = editingNode.y * viewState.scale + viewState.y + RULER_THICKNESS;
-        const fontSize = (editingNode.fontSize || 16) * viewState.scale;
-        const scaledWidth = (editingNode.width || 200) * viewState.scale;
-        
-        return (
-          <div
-            style={{
-              position: 'absolute',
-              left: screenX,
-              top: screenY,
-              zIndex: 1000,
-              pointerEvents: 'auto'
-            }}
-          >
-            <textarea
-              ref={textInputRef}
-              value={editingTextValue}
-              onChange={(e) => setEditingTextValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  handleTextEditCancel();
-                } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault();
-                  handleTextEditSave();
-                }
-              }}
-              onBlur={handleTextEditSave}
-              style={{
-                fontSize: fontSize,
-                fontFamily: editingNode.fontFamily || 'Arial',
-                fontWeight: (editingNode.fontStyle || '').includes('bold') ? 'bold' : 'normal',
-                fontStyle: (editingNode.fontStyle || '').includes('italic') ? 'italic' : 'normal',
-                color: editingNode.fill || '#000000',
-                textAlign: editingNode.align || 'left',
-                letterSpacing: (editingNode.letterSpacing || 0) * viewState.scale,
-                lineHeight: editingNode.lineHeight || 1.2,
-                background: 'transparent',
-                border: '1px dashed #3b82f6',
-                padding: 0,
-                minWidth: Math.max(scaledWidth, 100),
-                minHeight: fontSize * (editingNode.lineHeight || 1.2),
-                outline: 'none',
-                resize: 'none',
-                overflow: 'hidden',
-                transform: `rotate(${editingNode.rotation || 0}deg)`,
-                transformOrigin: 'top left',
-                boxSizing: 'border-box'
-              }}
-            />
-            <div style={{ 
-              fontSize: 10, 
-              marginTop: 2,
-              background: 'rgba(0,0,0,0.7)',
-              color: '#fff',
-              padding: '2px 6px',
-              borderRadius: 3,
-              display: 'inline-block'
-            }}>
-              Ctrl+Enter to save, Esc to cancel
-            </div>
-          </div>
-        );
-      })()}
-      </div>
+            )}
+          </Layer>
+        </Stage>
 
+        {/* Inline Text Editing Overlay */}
+        {editingTextId &&
+          (() => {
+            const editingNode = nodes.find((n) => n.id === editingTextId);
+            if (!editingNode) return null;
+
+            const screenX =
+              editingNode.x * viewState.scale + viewState.x + RULER_THICKNESS;
+            const screenY =
+              editingNode.y * viewState.scale + viewState.y + RULER_THICKNESS;
+            const fontSize = (editingNode.fontSize || 16) * viewState.scale;
+            const scaledWidth = (editingNode.width || 200) * viewState.scale;
+
+            return (
+              <div
+                style={{
+                  position: "absolute",
+                  left: screenX,
+                  top: screenY,
+                  zIndex: 1000,
+                  pointerEvents: "auto",
+                }}
+              >
+                <textarea
+                  ref={textInputRef}
+                  value={editingTextValue}
+                  onChange={(e) => setEditingTextValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      handleTextEditCancel();
+                    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault();
+                      handleTextEditSave();
+                    }
+                  }}
+                  onBlur={handleTextEditSave}
+                  style={{
+                    fontSize: fontSize,
+                    fontFamily: editingNode.fontFamily || "Arial",
+                    fontWeight: (editingNode.fontStyle || "").includes("bold")
+                      ? "bold"
+                      : "normal",
+                    fontStyle: (editingNode.fontStyle || "").includes("italic")
+                      ? "italic"
+                      : "normal",
+                    color: editingNode.fill || "#000000",
+                    textAlign: editingNode.align || "left",
+                    letterSpacing:
+                      (editingNode.letterSpacing || 0) * viewState.scale,
+                    lineHeight: editingNode.lineHeight || 1.2,
+                    background: "transparent",
+                    border: "1px dashed #3b82f6",
+                    padding: 0,
+                    minWidth: Math.max(scaledWidth, 100),
+                    minHeight: fontSize * (editingNode.lineHeight || 1.2),
+                    outline: "none",
+                    resize: "none",
+                    overflow: "hidden",
+                    transform: `rotate(${editingNode.rotation || 0}deg)`,
+                    transformOrigin: "top left",
+                    boxSizing: "border-box",
+                  }}
+                />
+                <div
+                  style={{
+                    fontSize: 10,
+                    marginTop: 2,
+                    background: "rgba(0,0,0,0.7)",
+                    color: "#fff",
+                    padding: "2px 6px",
+                    borderRadius: 3,
+                    display: "inline-block",
+                  }}
+                >
+                  Ctrl+Enter to save, Esc to cancel
+                </div>
+              </div>
+            );
+          })()}
+      </div>
     </div>
   );
 }

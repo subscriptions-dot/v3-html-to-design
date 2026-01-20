@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
+import NewProjectDialog from './NewProjectDialog';
 
 export default function TopMenu({ onImport, onExport, panelVisibility = {}, onTogglePanel = () => {}, onOpenAdjustment = () => {} }) {
   const [activeMenu, setActiveMenu] = useState(null);
   const [activeSub, setActiveSub] = useState(null); // Track active submenu
+  const [newDialogOpen, setNewDialogOpen] = useState(false);
   
   // Store Selectors
   const rulersEnabled = useEditorStore(s => s.rulersEnabled);
@@ -17,7 +19,7 @@ export default function TopMenu({ onImport, onExport, panelVisibility = {}, onTo
 
   const menuItems = {
     File: [
-      { label: 'New', shortcut: 'Alt+Ctrl+N', action: () => console.log('New') },
+      { label: 'New', shortcut: 'Alt+Ctrl+N', action: () => setNewDialogOpen(true) },
       { label: 'Open', shortcut: 'Ctrl+O', action: onImport }, 
       { divider: true },
       { label: 'Save as PSD', shortcut: 'Ctrl+S', action: () => console.log('Save') },
@@ -85,8 +87,8 @@ export default function TopMenu({ onImport, onExport, panelVisibility = {}, onTo
   return (
     <div className="top-menu-bar">
       <div className="app-logo">
-        <div className="logo-icon">P</div>
-        <span className="logo-text">Photopea</span>
+        <div className="logo-icon">W</div>
+        <span className="logo-text">WebCanvas</span>
       </div>
       
       <div className="menu-list">
@@ -155,6 +157,9 @@ export default function TopMenu({ onImport, onExport, panelVisibility = {}, onTo
         <button className="top-action-btn">Account</button> 
         <button className="top-action-btn highlight">Share</button>
       </div>
+      
+      {/* New Project Dialog */}
+      {newDialogOpen && <NewProjectDialog onClose={() => setNewDialogOpen(false)} />}
     </div>
   );
 }

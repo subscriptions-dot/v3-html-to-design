@@ -258,16 +258,7 @@ export class PenTool {
   handleMouseDown(x, y, isShiftKey = false, isAltKey = false) {
     this.handlePairingBroken = isAltKey;
     
-    // Check if clicking on an existing anchor point (for selection)
-    const hitPoint = this.hitTestAnchorPoints(x, y);
-    if (hitPoint !== null) {
-      this.selectedPointIndex = hitPoint.pointIndex;
-      this.selectedHandle = hitPoint.handleType;
-      this.currentDragPoint = this.points[hitPoint.pointIndex];
-      return { action: 'select', pointIndex: hitPoint.pointIndex, handleType: hitPoint.handleType };
-    }
-    
-    // Check if clicking near the first point to close path
+    // PRIORITY 1: Check if clicking near the first point to close path (must happen BEFORE hit test)
     if (this.points.length >= 3 && this.isDrawing) {
       const first = this.points[0];
       const dist = Math.sqrt((x - first.x) ** 2 + (y - first.y) ** 2);
@@ -275,6 +266,15 @@ export class PenTool {
         this.closePath();
         return { action: 'close', path: this.getPathData() };
       }
+    }
+    
+    // PRIORITY 2: Check if clicking on an existing anchor point (for selection)
+    const hitPoint = this.hitTestAnchorPoints(x, y);
+    if (hitPoint !== null) {
+      this.selectedPointIndex = hitPoint.pointIndex;
+      this.selectedHandle = hitPoint.handleType;
+      this.currentDragPoint = this.points[hitPoint.pointIndex];
+      return { action: 'select', pointIndex: hitPoint.pointIndex, handleType: hitPoint.handleType };
     }
 
     // Check if clicking on path to add anchor point
