@@ -42,6 +42,10 @@ export const useEditorStore = create((set, get) => ({
   // Active Color (for Eyedropper and color picker)
   activeColor: '#000000',
   setActiveColor: (color) => set({ activeColor: color }),
+  
+  // Background Color (for tools)
+  backgroundColor: '#ffffff',
+  setBackgroundColor: (color) => set({ backgroundColor: color }),
 
   // Theme (dark/light mode)
   theme: 'dark',

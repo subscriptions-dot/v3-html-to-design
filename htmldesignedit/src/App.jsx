@@ -196,17 +196,18 @@ export default function App() {
                         locked: false,
                     };
 
-                    if (layer.canvas) {
-                        common.type = 'image';
-                        common.src = layer.canvas.toDataURL();
-                    } else if (layer.text) {
-                        common.type = 'text';
-                        common.text = layer.text.text;
-                        common.fontSize = (layer.text.style?.fontSize) || 24;
-                        common.fill = layer.text.style?.fillColor ? 
-                             `rgba(${layer.text.style.fillColor.r}, ${layer.text.style.fillColor.g}, ${layer.text.style.fillColor.b}, ${layer.text.style.fillColor.a || 1})` : '#000000';
-                        common.fontFamily = 'Arial';
-                    } else {
+if (layer.canvas) {
+                          common.type = 'image';
+                          common.src = layer.canvas.toDataURL();
+                      } else if (layer.text) {
+                          common.type = 'text';
+                          common.text = layer.text.text;
+                          common.fontSize = (layer.text.style?.fontSize) || 24;
+                          common.fill = layer.text.style?.fillColor ? 
+                               `rgba(${layer.text.style.fillColor.r}, ${layer.text.style.fillColor.g}, ${layer.text.style.fillColor.b}, ${layer.text.style.fillColor.a || 1})` : '#000000';
+                          common.fontFamily = layer.text.style?.font?.name || 'Arial';
+                          common.width = Math.max(layer.width || 200, common.text.length * common.fontSize * 0.6);
+                      } else {
                          common.type = 'rect'; 
                          common.fill = 'transparent';
                     }
@@ -266,14 +267,15 @@ export default function App() {
                             x: layer.left || 0, y: layer.top || 0,
                             w: layer.width, h: layer.height, rotation: 0, locked: false,
                         };
-                        if (layer.canvas) {
-                            common.type = 'image'; common.src = layer.canvas.toDataURL();
-                        } else if (layer.text) {
-                            common.type = 'text'; common.text = layer.text.text;
-                            common.fontSize = (layer.text.style?.fontSize) || 24;
-                            common.fill = layer.text.style?.fillColor ? `rgba(${layer.text.style.fillColor.r}, ${layer.text.style.fillColor.g}, ${layer.text.style.fillColor.b}, 1)` : '#000000';
-                            common.fontFamily = 'Arial';
-                        } else { common.type = 'rect'; common.fill = 'transparent'; }
+if (layer.canvas) {
+                              common.type = 'image'; common.src = layer.canvas.toDataURL();
+                          } else if (layer.text) {
+                              common.type = 'text'; common.text = layer.text.text;
+                              common.fontSize = (layer.text.style?.fontSize) || 24;
+                              common.fill = layer.text.style?.fillColor ? `rgba(${layer.text.style.fillColor.r}, ${layer.text.style.fillColor.g}, ${layer.text.style.fillColor.b}, 1)` : '#000000';
+                              common.fontFamily = layer.text.style?.font?.name || 'Arial';
+                              common.width = Math.max(layer.width || 200, common.text.length * common.fontSize * 0.6);
+                          } else { common.type = 'rect'; common.fill = 'transparent'; }
                         
                         if (layer.children) {
                             common.type = 'group'; newNodes.push(common);

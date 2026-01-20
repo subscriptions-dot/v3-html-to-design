@@ -2,14 +2,10 @@ import React, { useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 
 export default function Toolbar() {
-  const { activeTool, setActiveTool, activeColor, setActiveColor, theme, toggleTheme } = useEditorStore();
+  const { activeTool, setActiveTool, activeColor, setActiveColor, backgroundColor, setBackgroundColor, theme, toggleTheme } = useEditorStore();
   const [hoveredTool, setHoveredTool] = useState(null);
   const [expandedGroup, setExpandedGroup] = useState(null);
 
-  // Tools that are not yet fully implemented (disabled with tooltip)
-  const disabledTools = ['healing-brush', 'patch', 'lasso', 'quick-select'];
-
-  // Tool groups with nested tools - cleaned up icons
   const toolGroups = [
     {
       id: "move",
@@ -19,12 +15,17 @@ export default function Toolbar() {
     {
       id: "selection",
       primary: { id: "marquee", iconClass: "ri-checkbox-blank-line", label: "Rectangle Select", shortcut: "M" },
-      nested: []
+      nested: [
+        { id: "lasso", iconClass: "ri-lasso-line", label: "Lasso Select", shortcut: "L" },
+        { id: "polygon-select", iconClass: "ri-shape-line", label: "Polygon Select", shortcut: "L" }
+      ]
     },
     {
       id: "magic",
       primary: { id: "magic-wand", iconClass: "ri-magic-line", label: "Magic Wand", shortcut: "W" },
-      nested: []
+      nested: [
+        { id: "quick-select", iconClass: "ri-brush-2-line", label: "Quick Selection", shortcut: "W" }
+      ]
     },
     {
       id: "crop",
@@ -38,7 +39,7 @@ export default function Toolbar() {
     },
     {
       id: "clone",
-      primary: { id: "clone-stamp", iconClass: "ri-stamp-line", label: "Clone Stamp", shortcut: "S" },
+      primary: { id: "clone-stamp", iconClass: "ri-file-copy-2-line", label: "Clone Stamp", shortcut: "S" },
       nested: []
     },
     {
@@ -104,7 +105,17 @@ export default function Toolbar() {
     return nestedTool || group.primary;
   };
 
-  // Theme-aware colors
+  const swapColors = () => {
+    const temp = activeColor;
+    setActiveColor(backgroundColor || '#ffffff');
+    if (setBackgroundColor) setBackgroundColor(temp);
+  };
+
+  const resetColors = () => {
+    setActiveColor('#000000');
+    if (setBackgroundColor) setBackgroundColor('#ffffff');
+  };
+
   const isDark = theme === 'dark';
   const colors = {
     bg: isDark ? '#535353' : '#e8e8e8',
@@ -120,26 +131,26 @@ export default function Toolbar() {
     <div className="toolbar-vertical" style={{
         display: 'flex',
         flexDirection: 'column',
-        width: '52px',
+        width: '56px',
         backgroundColor: colors.bg,
         borderRight: `1px solid ${colors.border}`,
         alignItems: 'center',
-        paddingTop: '8px',
+        paddingTop: '6px',
         height: '100%',
         color: colors.text,
         position: 'relative',
         fontFamily: '"Open Sans", "Segoe UI", sans-serif'
     }}>
-      {/* Tool Groups */}
       <div className="tool-group" style={{ 
         display: 'flex', 
         flexDirection: 'column', 
         width: '100%',
-        padding: '0 4px'
+        padding: '0 4px',
+        gap: '1px'
       }}>
         {toolGroups.map((group) => {
           const displayTool = getActiveToolInGroup(group);
-          const isActive = activeTool === displayTool.id;
+          const isActive = activeTool === displayTool.id || group.nested.some(t => t.id === activeTool);
           const hasNested = group.nested.length > 0;
           const isExpanded = expandedGroup === group.id;
 
@@ -154,12 +165,12 @@ export default function Toolbar() {
                 className={`toolbar-btn ${isActive ? 'active' : ''}`}
                 onClick={(e) => handleGroupClick(group, e)}
                 style={{
-                    width: '44px',
-                    height: '44px',
-                    margin: '2px 0',
+                    width: '46px',
+                    height: '38px',
+                    margin: '0',
                     border: 'none',
                     borderLeft: isActive ? `3px solid ${colors.accent}` : '3px solid transparent',
-                    borderRadius: isActive ? '0 6px 6px 0' : '6px',
+                    borderRadius: '0',
                     backgroundColor: isActive ? colors.bgActive : (hoveredTool === group.id ? colors.bgHover : 'transparent'),
                     color: isActive ? colors.text : colors.text,
                     display: 'flex',
@@ -167,65 +178,60 @@ export default function Toolbar() {
                     justifyContent: 'center',
                     cursor: 'pointer',
                     position: 'relative',
-                    transition: 'all 0.2s ease',
-                    marginLeft: isActive ? '-3px' : '0',
+                    transition: 'all 0.15s ease',
                     outline: 'none'
                 }}
               >
-                <i className={displayTool.iconClass} style={{ fontSize: '20px' }} />
-                {/* Tiny arrow for nested tools */}
+                <i className={displayTool.iconClass} style={{ fontSize: '18px' }} />
                 {hasNested && (
                     <span style={{ 
                       position: 'absolute', 
-                      bottom: '4px', 
-                      right: '4px', 
-                      fontSize: '8px', 
+                      bottom: '3px', 
+                      right: '3px', 
+                      fontSize: '6px', 
                       color: '#9aa0a6',
-                      transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.2s'
-                    }}>
-                      ▶
-                    </span>
+                      width: 0,
+                      height: 0,
+                      borderLeft: '4px solid transparent',
+                      borderTop: '4px solid #9aa0a6'
+                    }} />
                 )}
               </button>
 
-              {/* Tooltip */}
               {hoveredTool === group.id && !isExpanded && (
                 <div style={{
                   position: 'absolute',
-                  left: '56px',
+                  left: '60px',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  backgroundColor: '#2a2a2a',
+                  backgroundColor: '#1a1a1a',
                   color: '#e8eaed',
-                  padding: '6px 10px',
+                  padding: '6px 12px',
                   borderRadius: '4px',
                   fontSize: '11px',
                   whiteSpace: 'nowrap',
                   zIndex: 1000,
-                  border: '1px solid #3a3a3a',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+                  border: '1px solid #333',
+                  boxShadow: '0 2px 10px rgba(0,0,0,0.4)',
                   pointerEvents: 'none'
                 }}>
-                  {displayTool.label} <span style={{ color: '#9aa0a6', marginLeft: '8px' }}>({displayTool.shortcut})</span>
+                  {displayTool.label} <span style={{ color: '#888', marginLeft: '8px', fontSize: '10px' }}>{displayTool.shortcut}</span>
                 </div>
               )}
 
-              {/* Nested Tools Dropdown */}
               {isExpanded && hasNested && (
                 <div style={{
                   position: 'absolute',
-                  left: '56px',
+                  left: '60px',
                   top: '0',
-                  backgroundColor: '#2a2a2a',
-                  border: '1px solid #3a3a3a',
+                  backgroundColor: '#1a1a1a',
+                  border: '1px solid #333',
                   borderRadius: '6px',
                   padding: '4px',
                   zIndex: 1000,
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+                  boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
                   minWidth: '180px'
                 }}>
-                  {/* Primary tool */}
                   <div
                     onClick={() => handleToolClick(group.primary.id, group.id)}
                     style={{
@@ -238,21 +244,20 @@ export default function Toolbar() {
                       display: 'flex',
                       alignItems: 'center',
                       gap: '10px',
-                      transition: 'background 0.2s'
+                      transition: 'background 0.15s'
                     }}
                     onMouseEnter={(e) => {
-                      if (activeTool !== group.primary.id) e.target.style.backgroundColor = '#3a3a3a';
+                      if (activeTool !== group.primary.id) e.target.style.backgroundColor = '#333';
                     }}
                     onMouseLeave={(e) => {
                       if (activeTool !== group.primary.id) e.target.style.backgroundColor = 'transparent';
                     }}
                   >
-                    <i className={group.primary.iconClass} style={{ fontSize: '18px' }} />
+                    <i className={group.primary.iconClass} style={{ fontSize: '16px' }} />
                     <span style={{ flex: 1 }}>{group.primary.label}</span>
-                    <span style={{ color: '#9aa0a6', fontSize: '10px' }}>{group.primary.shortcut}</span>
+                    <span style={{ color: '#666', fontSize: '10px' }}>{group.primary.shortcut}</span>
                   </div>
 
-                  {/* Nested tools */}
                   {group.nested.map((tool) => (
                     <div
                       key={tool.id}
@@ -267,18 +272,18 @@ export default function Toolbar() {
                         display: 'flex',
                         alignItems: 'center',
                         gap: '10px',
-                        transition: 'background 0.2s'
+                        transition: 'background 0.15s'
                       }}
                       onMouseEnter={(e) => {
-                        if (activeTool !== tool.id) e.target.style.backgroundColor = '#3a3a3a';
+                        if (activeTool !== tool.id) e.target.style.backgroundColor = '#333';
                       }}
                       onMouseLeave={(e) => {
                         if (activeTool !== tool.id) e.target.style.backgroundColor = 'transparent';
                       }}
                     >
-                      <i className={tool.iconClass} style={{ fontSize: '18px' }} />
+                      <i className={tool.iconClass} style={{ fontSize: '16px' }} />
                       <span style={{ flex: 1 }}>{tool.label}</span>
-                      <span style={{ color: '#9aa0a6', fontSize: '10px' }}>{tool.shortcut}</span>
+                      <span style={{ color: '#666', fontSize: '10px' }}>{tool.shortcut}</span>
                     </div>
                   ))}
                 </div>
@@ -288,8 +293,145 @@ export default function Toolbar() {
         })}
       </div>
 
-      {/* Spacer */}
       <div style={{ flex: 1 }} />
+
+      {/* FOREGROUND/BACKGROUND COLOR PICKER */}
+      <div style={{ 
+        padding: '8px', 
+        display: 'flex', 
+        flexDirection: 'column', 
+        alignItems: 'center',
+        gap: '8px',
+        borderTop: `1px solid ${colors.border}`,
+        paddingTop: '12px'
+      }}>
+        {/* Photoshop-style color boxes */}
+        <div style={{ 
+          position: 'relative',
+          width: '38px',
+          height: '38px',
+          marginBottom: '4px'
+        }}>
+          {/* Background color (behind) */}
+          <div
+            style={{
+              position: 'absolute',
+              right: 0,
+              bottom: 0,
+              width: '22px',
+              height: '22px',
+              backgroundColor: backgroundColor || '#ffffff',
+              border: '2px solid #666',
+              cursor: 'pointer'
+            }}
+            onClick={() => {
+              const input = document.createElement('input');
+              input.type = 'color';
+              input.value = backgroundColor || '#ffffff';
+              input.onchange = (e) => setBackgroundColor && setBackgroundColor(e.target.value);
+              input.click();
+            }}
+            title="Background Color"
+          />
+          
+          {/* Foreground color (front) */}
+          <div
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              width: '22px',
+              height: '22px',
+              backgroundColor: activeColor || '#000000',
+              border: '2px solid #e0e0e0',
+              cursor: 'pointer',
+              zIndex: 2
+            }}
+            onClick={() => {
+              const input = document.createElement('input');
+              input.type = 'color';
+              input.value = activeColor || '#000000';
+              input.onchange = (e) => setActiveColor(e.target.value);
+              input.click();
+            }}
+            title="Foreground Color"
+          />
+
+          {/* Swap button */}
+          <button
+            onClick={swapColors}
+            style={{
+              position: 'absolute',
+              top: '-4px',
+              right: '-4px',
+              width: '14px',
+              height: '14px',
+              padding: 0,
+              border: 'none',
+              background: '#444',
+              borderRadius: '2px',
+              cursor: 'pointer',
+              fontSize: '8px',
+              color: '#ccc',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 3
+            }}
+            title="Swap Colors (X)"
+          >
+            ↔
+          </button>
+
+          {/* Reset button */}
+          <button
+            onClick={resetColors}
+            style={{
+              position: 'absolute',
+              bottom: '-4px',
+              left: '-4px',
+              width: '14px',
+              height: '14px',
+              padding: 0,
+              border: 'none',
+              background: '#444',
+              borderRadius: '2px',
+              cursor: 'pointer',
+              fontSize: '8px',
+              color: '#ccc',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 3
+            }}
+            title="Default Colors (D)"
+          >
+            ◻
+          </button>
+        </div>
+
+        {/* Quick color swatches */}
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(4, 1fr)', 
+          gap: '2px'
+        }}>
+          {['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'].map(color => (
+            <div
+              key={color}
+              onClick={() => setActiveColor(color)}
+              style={{
+                width: '10px',
+                height: '10px',
+                backgroundColor: color,
+                border: activeColor === color ? '1px solid #fff' : '1px solid #444',
+                borderRadius: '1px',
+                cursor: 'pointer'
+              }}
+            />
+          ))}
+        </div>
+      </div>
 
       {/* Theme Toggle */}
       <button
@@ -299,7 +441,7 @@ export default function Toolbar() {
         style={{
           width: '36px',
           height: '36px',
-          margin: '4px',
+          margin: '8px 4px',
           border: 'none',
           borderRadius: '6px',
           backgroundColor: hoveredTool === 'theme' ? colors.bgHover : 'transparent',
@@ -314,55 +456,6 @@ export default function Toolbar() {
       >
         <i className={isDark ? 'ri-sun-line' : 'ri-moon-line'} />
       </button>
-
-      {/* Color Palette */}
-      <div style={{ 
-        padding: '8px', 
-        display: 'flex', 
-        flexDirection: 'column', 
-        alignItems: 'center',
-        gap: '6px'
-      }}>
-        {/* Quick Color Swatches */}
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: 'repeat(2, 1fr)', 
-          gap: '3px',
-          marginBottom: '4px'
-        }}>
-          {['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'].map(color => (
-            <div
-              key={color}
-              onClick={() => setActiveColor(color)}
-              style={{
-                width: '12px',
-                height: '12px',
-                backgroundColor: color,
-                border: activeColor === color ? '2px solid #1a73e8' : '1px solid #555',
-                borderRadius: '2px',
-                cursor: 'pointer'
-              }}
-            />
-          ))}
-        </div>
-        
-        {/* Main Color Picker */}
-        <div style={{ position: 'relative', width: '28px', height: '28px' }}>
-          <input
-            type="color"
-            value={activeColor}
-            onChange={(e) => setActiveColor(e.target.value)}
-            style={{
-              width: '28px',
-              height: '28px',
-              border: '2px solid #e0e0e0',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              backgroundColor: activeColor
-            }}
-          />
-        </div>
-      </div>
     </div>
   );
 }

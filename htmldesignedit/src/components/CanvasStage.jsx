@@ -28,6 +28,8 @@ import { CloneStampTool } from "../tools/CloneStampTool";
 import { MagicWandTool } from "../tools/MagicWandTool";
 import { QuickSelectionTool } from "../tools/QuickSelectionTool";
 import { PenTool } from "../tools/PenTool";
+import { EraserTool } from "../tools/EraserTool";
+import { SmartSnapEngine } from "../utils/SmartSnapEngine";
 
 // Helper function to apply filters to a node
 const applyFiltersToNode = (nodeFilters) => {
@@ -874,6 +876,10 @@ export default function CanvasStage({ stageRef }) {
   const penId = useRef(null); // Ref for Pen Tool path
   const penToolRef = useRef(new PenTool()); // Illustrator-style bezier pen tool instance
   const [penToolState, setPenToolState] = useState(null); // For re-rendering pen preview
+  const eraserToolRef = useRef(new EraserTool()); // Eraser tool instance
+  const smartSnapRef = useRef(new SmartSnapEngine()); // Smart snap engine
+  const [snapLines, setSnapLines] = useState({ h: [], v: [] }); // Visual snap guide lines
+  const [contextMenu, setContextMenu] = useState(null); // Right-click context menu
   const dragInitiatedOnLayer = useRef(null); // Track which layer drag was initiated on
   const startPos = useRef({ x: 0, y: 0 });
 
@@ -1384,15 +1390,29 @@ export default function CanvasStage({ stageRef }) {
         dragInitiatedOnLayer.current &&
         selectedIds.includes(dragInitiatedOnLayer.current);
 
-      if (selectedLayers.length > 0 && isMouseDown && canDrag) {
-        const moved = moveTool.handleMouseMove(
-          ptr.x,
-          ptr.y,
-          selectedLayers,
-          (layerId, updates) => {
-            updateNode(layerId, updates);
-          },
-        );
+if (selectedLayers.length > 0 && isMouseDown && canDrag) {
+          // Apply smart snap
+          if (snapEnabled && selectedLayers.length === 1) {
+            const layer = selectedLayers[0];
+            const bounds = smartSnapRef.current.getNodeBounds(layer);
+            const targets = smartSnapRef.current.calculateSnapTargets(page, nodes, guides, [layer.id]);
+            const snapResult = smartSnapRef.current.snap(bounds, targets);
+            
+            if (snapResult.snapped) {
+              setSnapLines({ h: snapResult.snapLinesH, v: snapResult.snapLinesV });
+            } else {
+              setSnapLines({ h: [], v: [] });
+            }
+          }
+          
+          const moved = moveTool.handleMouseMove(
+            ptr.x,
+            ptr.y,
+            selectedLayers,
+            (layerId, updates) => {
+              updateNode(layerId, updates);
+            },
+          );
 
         if (moved) {
           return; // Layer was moved, don't process other tools
@@ -1438,6 +1458,7 @@ export default function CanvasStage({ stageRef }) {
       if (wasDragging) {
         pushHistory(); // Save state after moving layers
       }
+      setSnapLines({ h: [], v: [] }); // Clear snap lines
     }
 
     // Gradient Tool - Finalize gradient
@@ -2335,21 +2356,29 @@ export default function CanvasStage({ stageRef }) {
           setDraggingGuide(null);
         }}
       >
-        <Stage
-          width={vw - RULER_THICKNESS}
-          height={vh - RULER_THICKNESS}
-          scaleX={viewState.scale}
-          scaleY={viewState.scale}
-          x={viewState.x}
-          y={viewState.y}
-          onWheel={handleWheel}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          ref={stageRef}
-          draggable={!isSpacePressed && activeTool === "hand"}
-          style={{ cursor: cursorStyle }}
-        >
+<Stage
+            width={vw - RULER_THICKNESS}
+            height={vh - RULER_THICKNESS}
+            scaleX={viewState.scale}
+            scaleY={viewState.scale}
+            x={viewState.x}
+            y={viewState.y}
+            onWheel={handleWheel}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            onContextMenu={(e) => {
+              e.evt.preventDefault();
+              const rect = wrapRef.current.getBoundingClientRect();
+              setContextMenu({
+                x: e.evt.clientX - rect.left,
+                y: e.evt.clientY - rect.top
+              });
+            }}
+            ref={stageRef}
+            draggable={!isSpacePressed && activeTool === "hand"}
+            style={{ cursor: cursorStyle }}
+          >
           <Layer>
             <Group x={0} y={0} scaleX={1} scaleY={1}>
               {/* ARTBOARD BACKGROUND (Fill & Shadow only) */}
@@ -2625,19 +2654,41 @@ export default function CanvasStage({ stageRef }) {
                 listening={false}
               />
 
-              {/* Marquee Selection Overlay */}
-              {marquee && (
-                <Rect
-                  x={marquee.x}
-                  y={marquee.y}
-                  width={marquee.width}
-                  height={marquee.height}
-                  fill="rgba(0, 161, 255, 0.3)"
-                  stroke="#00a1ff"
-                  strokeWidth={1}
-                  listening={false}
-                />
-              )}
+{/* Marquee Selection Overlay */}
+                {marquee && (
+                  <Rect
+                    x={marquee.x}
+                    y={marquee.y}
+                    width={marquee.width}
+                    height={marquee.height}
+                    fill="rgba(0, 161, 255, 0.3)"
+                    stroke="#00a1ff"
+                    strokeWidth={1}
+                    listening={false}
+                  />
+                )}
+
+                {/* SMART SNAP VISUAL GUIDES */}
+                {snapLines.h.map((line, idx) => (
+                  <Line
+                    key={`snap-h-${idx}`}
+                    points={[-50000, line.pos, 50000, line.pos]}
+                    stroke="#FF00FF"
+                    strokeWidth={1 / viewState.scale}
+                    dash={[4, 4]}
+                    listening={false}
+                  />
+                ))}
+                {snapLines.v.map((line, idx) => (
+                  <Line
+                    key={`snap-v-${idx}`}
+                    points={[line.pos, -50000, line.pos, 50000]}
+                    stroke="#FF00FF"
+                    strokeWidth={1 / viewState.scale}
+                    dash={[4, 4]}
+                    listening={false}
+                  />
+                ))}
 
               {/* CROP OVERLAY SYSTEM */}
               {activeTool === "crop" &&
@@ -3208,12 +3259,108 @@ export default function CanvasStage({ stageRef }) {
                     display: "inline-block",
                   }}
                 >
-                  Ctrl+Enter to save, Esc to cancel
+Ctrl+Enter to save, Esc to cancel
+                  </div>
                 </div>
+              );
+            })()}
+
+          {/* RIGHT-CLICK CONTEXT MENU */}
+          {contextMenu && (
+            <div
+              style={{
+                position: 'absolute',
+                left: contextMenu.x,
+                top: contextMenu.y,
+                backgroundColor: '#2a2a2a',
+                border: '1px solid #3a3a3a',
+                borderRadius: '6px',
+                padding: '4px 0',
+                zIndex: 10000,
+                boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+                minWidth: '160px',
+                fontFamily: '"Open Sans", sans-serif'
+              }}
+              onClick={() => setContextMenu(null)}
+            >
+              <div 
+                style={{ padding: '8px 16px', cursor: 'pointer', color: '#e8eaed', fontSize: '12px' }}
+                onClick={() => { copy(); setContextMenu(null); }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#3a3a3a'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
+              >
+                <i className="ri-file-copy-line" style={{ marginRight: 8 }} />Copy
               </div>
-            );
-          })()}
+              <div 
+                style={{ padding: '8px 16px', cursor: 'pointer', color: '#e8eaed', fontSize: '12px' }}
+                onClick={() => { paste(); setContextMenu(null); }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#3a3a3a'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
+              >
+                <i className="ri-clipboard-line" style={{ marginRight: 8 }} />Paste
+              </div>
+              <div style={{ height: 1, backgroundColor: '#3a3a3a', margin: '4px 0' }} />
+              <div 
+                style={{ padding: '8px 16px', cursor: 'pointer', color: '#e8eaed', fontSize: '12px' }}
+                onClick={() => {
+                  if (selectedIds.length > 0) {
+                    const node = nodes.find(n => n.id === selectedIds[0]);
+                    if (node) updateNode(node.id, { scaleX: (node.scaleX || 1) * -1 }, { withHistory: true });
+                  }
+                  setContextMenu(null);
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#3a3a3a'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
+              >
+                <i className="ri-arrow-left-right-line" style={{ marginRight: 8 }} />Flip Horizontal
+              </div>
+              <div 
+                style={{ padding: '8px 16px', cursor: 'pointer', color: '#e8eaed', fontSize: '12px' }}
+                onClick={() => {
+                  if (selectedIds.length > 0) {
+                    const node = nodes.find(n => n.id === selectedIds[0]);
+                    if (node) updateNode(node.id, { scaleY: (node.scaleY || 1) * -1 }, { withHistory: true });
+                  }
+                  setContextMenu(null);
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#3a3a3a'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
+              >
+                <i className="ri-arrow-up-down-line" style={{ marginRight: 8 }} />Flip Vertical
+              </div>
+              <div style={{ height: 1, backgroundColor: '#3a3a3a', margin: '4px 0' }} />
+              <div 
+                style={{ padding: '8px 16px', cursor: 'pointer', color: '#e8eaed', fontSize: '12px' }}
+                onClick={() => {
+                  if (selectedIds.length > 0) {
+                    const { duplicateLayer } = useEditorStore.getState();
+                    duplicateLayer(selectedIds[0]);
+                  }
+                  setContextMenu(null);
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#3a3a3a'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
+              >
+                <i className="ri-file-copy-2-line" style={{ marginRight: 8 }} />Duplicate
+              </div>
+              <div 
+                style={{ padding: '8px 16px', cursor: 'pointer', color: '#ff6b6b', fontSize: '12px' }}
+                onClick={() => {
+                  if (selectedIds.length > 0) {
+                    selectedIds.forEach(id => removeNode(id));
+                    setSelected(null);
+                    pushHistory();
+                  }
+                  setContextMenu(null);
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#3a3a3a'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
+              >
+                <i className="ri-delete-bin-line" style={{ marginRight: 8 }} />Delete
+              </div>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
-  );
-}
+    );
+  }
