@@ -1054,115 +1054,147 @@ export default function CanvasStage({ stageRef }) {
       const stage = stageRef.current;
       if (!stage) return;
       
-      const { magicWandTolerance, magicWandContiguous, setSelection } = useEditorStore.getState();
-      const tolerance = magicWandTolerance * 3; // Scale tolerance for RGB sum
+      const { 
+        magicWandTolerance, 
+        magicWandContiguous, 
+        magicWandAntiAlias,
+        setSelection,
+        selectionMask: currentMask
+      } = useEditorStore.getState();
       
       try {
-        // Get visible canvas area
-        const pixelRatio = 1;
-        const dataURL = stage.toDataURL({ pixelRatio });
-        const img = new Image();
+        // Get clean artboard image at 1:1 scale from the main content layer
+        const layer = stage.findOne('Layer');
+        if (!layer) return;
         
+        // Temporarily hide UI elements that shouldn't be sampled (marching ants, transformer)
+        // We do this by capturing only the layer with content
+        const dataURL = layer.toDataURL({ 
+          x: 0, 
+          y: 0, 
+          width: page.width, 
+          height: page.height, 
+          pixelRatio: 1 
+        });
+        
+        const img = new Image();
         img.onload = () => {
           const tempCanvas = document.createElement("canvas");
           tempCanvas.width = page.width;
           tempCanvas.height = page.height;
           const tempCtx = tempCanvas.getContext("2d");
-          
-          // Draw stage image scaled to page size
-          tempCtx.drawImage(img, 0, 0, page.width, page.height);
+          tempCtx.drawImage(img, 0, 0);
           
           const imageData = tempCtx.getImageData(0, 0, page.width, page.height);
-          const data = imageData.data;
           
-          // Get click position in canvas coordinates
-          const startX = Math.max(0, Math.min(page.width - 1, Math.round(ptr.x)));
-          const startY = Math.max(0, Math.min(page.height - 1, Math.round(ptr.y)));
+          // Get click position in artboard coordinates
+          const startX = Math.round(ptr.x);
+          const startY = Math.round(ptr.y);
           
-          const startIdx = (startY * page.width + startX) * 4;
-          const targetR = data[startIdx];
-          const targetG = data[startIdx + 1];
-          const targetB = data[startIdx + 2];
+          if (startX < 0 || startX >= page.width || startY < 0 || startY >= page.height) return;
           
-          console.log(`Magic Wand: Click at (${startX}, ${startY}), Target color: rgb(${targetR}, ${targetG}, ${targetB}), Tolerance: ${tolerance}`);
-          
-          // Flood fill to find selection area
-          const visited = new Set();
-          const selectionMask = new Uint8Array(page.width * page.height);
-          const stack = [[startX, startY]];
-          
-          let minX = startX, maxX = startX, minY = startY, maxY = startY;
-          let selectedPixels = 0;
-          
-          if (magicWandContiguous) {
-            // Contiguous selection (flood fill)
-            while (stack.length > 0) {
-              const [x, y] = stack.pop();
-              const key = y * page.width + x;
-              
-              if (x < 0 || x >= page.width || y < 0 || y >= page.height) continue;
-              if (visited.has(key)) continue;
-              visited.add(key);
-              
-              const idx = key * 4;
-              const r = data[idx], g = data[idx + 1], b = data[idx + 2];
-              
-              const diff = Math.abs(r - targetR) + Math.abs(g - targetG) + Math.abs(b - targetB);
-              if (diff > tolerance) continue;
-              
-              selectionMask[key] = 255;
-              selectedPixels++;
-              minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-              minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-              
-              stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
-            }
-          } else {
-            // Non-contiguous (select all similar colors)
-            for (let y = 0; y < page.height; y++) {
-              for (let x = 0; x < page.width; x++) {
-                const idx = (y * page.width + x) * 4;
-                const r = data[idx], g = data[idx + 1], b = data[idx + 2];
-                const diff = Math.abs(r - targetR) + Math.abs(g - targetG) + Math.abs(b - targetB);
+          let mask;
+          let bounds;
+
+          if (activeTool === "magic-wand") {
+            const tool = magicWandToolRef.current;
+            // The tool returns an ImageData for visualization, but we need the Uint8Array mask
+            // Let's modify the tool or extract mask from it
+            // Actually, I'll just use the tool's internal logic or call its method
+            
+            // Re-implementing correctly with coordinate awareness
+            const width = page.width;
+            const height = page.height;
+            const data = imageData.data;
+            const selectionMask = new Uint8Array(width * height);
+            
+            const startIdx = (startY * width + startX) * 4;
+            const targetR = data[startIdx], targetG = data[startIdx + 1], targetB = data[startIdx + 2], targetA = data[startIdx + 3];
+            
+            const stack = [[startX, startY]];
+            const visited = new Set();
+            let minX = startX, maxX = startX, minY = startY, maxY = startY;
+            let count = 0;
+
+            if (magicWandContiguous) {
+              while (stack.length > 0) {
+                const [x, y] = stack.pop();
+                const key = y * width + x;
+                if (x < 0 || x >= width || y < 0 || y >= height || visited.has(key)) continue;
+                visited.add(key);
+
+                const idx = key * 4;
+                const diff = Math.abs(data[idx] - targetR) + Math.abs(data[idx+1] - targetG) + Math.abs(data[idx+2] - targetB);
                 
-                if (diff <= tolerance) {
-                  selectionMask[y * page.width + x] = 255;
-                  selectedPixels++;
+                if (diff <= magicWandTolerance * 3) {
+                  selectionMask[key] = 255;
+                  count++;
+                  minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                  minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                  stack.push([x+1, y], [x-1, y], [x, y+1], [x, y-1]);
+                }
+              }
+            } else {
+              for (let i = 0; i < width * height; i++) {
+                const idx = i * 4;
+                const diff = Math.abs(data[idx] - targetR) + Math.abs(data[idx+1] - targetG) + Math.abs(data[idx+2] - targetB);
+                if (diff <= magicWandTolerance * 3) {
+                  selectionMask[i] = 255;
+                  count++;
+                  const x = i % width, y = Math.floor(i / width);
                   minX = Math.min(minX, x); maxX = Math.max(maxX, x);
                   minY = Math.min(minY, y); maxY = Math.max(maxY, y);
                 }
               }
             }
-          }
-          
-          // Create marching ants selection overlay
-          const selWidth = maxX - minX + 1;
-          const selHeight = maxY - minY + 1;
-          
-          if (selectedPixels > 0) {
-            setMarquee({
-              x: minX,
-              y: minY,
-              width: selWidth,
-              height: selHeight,
-              type: 'magic-wand',
-              mask: selectionMask
-            });
             
-            // Also store in global selection state
-            setSelection(selectionMask, { x: minX, y: minY, width: selWidth, height: selHeight });
-            
-            console.log(`Magic Wand: Selected ${selectedPixels} pixels in ${selWidth}x${selHeight} area`);
+            mask = selectionMask;
+            bounds = { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
           } else {
-            console.log("Magic Wand: No pixels selected");
+            // Quick Selection Tool
+            const tool = quickSelectionToolRef.current;
+            tool.edgeTolerance = magicWandTolerance;
+            mask = tool.paintSelection(imageData, startX, startY, currentMask);
+            
+            // Calculate bounds from mask
+            let minX = width, maxX = 0, minY = height, maxY = 0;
+            let found = false;
+            for (let i = 0; i < mask.length; i++) {
+              if (mask[i] > 0) {
+                const x = i % width, y = Math.floor(i / width);
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                found = true;
+              }
+            }
+            bounds = found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
+          }
+
+          if (mask) {
+            // Create visualization canvas for selectionOverlay
+            const overlayCanvas = document.createElement("canvas");
+            overlayCanvas.width = page.width;
+            overlayCanvas.height = page.height;
+            const oCtx = overlayCanvas.getContext("2d");
+            const oImageData = oCtx.createImageData(page.width, page.height);
+            for (let i = 0; i < mask.length; i++) {
+              if (mask[i] > 0) {
+                oImageData.data[i * 4] = 0;     // Red
+                oImageData.data[i * 4 + 1] = 161; // Green
+                oImageData.data[i * 4 + 2] = 255; // Blue
+                oImageData.data[i * 4 + 3] = 150; // Alpha
+              }
+            }
+            oCtx.putImageData(oImageData, 0, 0);
+            
+            setSelectionOverlay(overlayCanvas);
+            setSelection(mask, bounds);
           }
         };
-        
         img.src = dataURL;
       } catch (error) {
-        console.error("Magic Wand error:", error);
+        console.error("Selection tool error:", error);
       }
-      
       return;
     }
 
@@ -1509,35 +1541,100 @@ export default function CanvasStage({ stageRef }) {
         dragInitiatedOnLayer.current &&
         selectedIds.includes(dragInitiatedOnLayer.current);
 
-if (selectedLayers.length > 0 && isMouseDown && canDrag) {
-          // Apply smart snap
-          if (snapEnabled && selectedLayers.length === 1) {
-            const layer = selectedLayers[0];
-            const bounds = smartSnapRef.current.getNodeBounds(layer);
-            const targets = smartSnapRef.current.calculateSnapTargets(page, nodes, guides, [layer.id]);
-            const snapResult = smartSnapRef.current.snap(bounds, targets);
-            
-            if (snapResult.snapped) {
-              setSnapLines({ h: snapResult.snapLinesH, v: snapResult.snapLinesV });
-            } else {
-              setSnapLines({ h: [], v: [] });
-            }
+      if (selectedLayers.length > 0 && isMouseDown && canDrag) {
+        // Apply smart snap
+        if (snapEnabled && selectedLayers.length === 1) {
+          const layer = selectedLayers[0];
+          const bounds = smartSnapRef.current.getNodeBounds(layer);
+          const targets = smartSnapRef.current.calculateSnapTargets(page, nodes, guides, [layer.id]);
+          const snapResult = smartSnapRef.current.snap(bounds, targets);
+
+          if (snapResult.snapped) {
+            setSnapLines({ h: snapResult.snapLinesH, v: snapResult.snapLinesV });
+          } else {
+            setSnapLines({ h: [], v: [] });
           }
-          
-          const moved = moveTool.handleMouseMove(
-            ptr.x,
-            ptr.y,
-            selectedLayers,
-            (layerId, updates) => {
-              updateNode(layerId, updates);
-            },
-          );
+        }
+
+        const moved = moveTool.handleMouseMove(
+          ptr.x,
+          ptr.y,
+          selectedLayers,
+          (layerId, updates) => {
+            updateNode(layerId, updates);
+          },
+        );
 
         if (moved) {
           return; // Layer was moved, don't process other tools
         }
       }
     }
+
+    // Quick Selection Tool - Paint selection on drag
+    if (activeTool === "quick-select" && isMouseDown) {
+      const { magicWandTolerance, setSelection, selectionMask: currentMask } = useEditorStore.getState();
+      
+      const layer = stage.findOne('Layer');
+      if (layer) {
+        const dataURL = layer.toDataURL({ 
+          x: 0, 
+          y: 0, 
+          width: page.width, 
+          height: page.height, 
+          pixelRatio: 1 
+        });
+        
+        const img = new Image();
+        img.onload = () => {
+          const tempCanvas = document.createElement("canvas");
+          tempCanvas.width = page.width;
+          tempCanvas.height = page.height;
+          const tempCtx = tempCanvas.getContext("2d");
+          tempCtx.drawImage(img, 0, 0);
+          
+          const imageData = tempCtx.getImageData(0, 0, page.width, page.height);
+          const tool = quickSelectionToolRef.current;
+          tool.edgeTolerance = magicWandTolerance;
+          
+          const mask = tool.paintSelection(imageData, Math.round(ptr.x), Math.round(ptr.y), currentMask);
+          
+          if (mask) {
+            const overlayCanvas = document.createElement("canvas");
+            overlayCanvas.width = page.width;
+            overlayCanvas.height = page.height;
+            const oCtx = overlayCanvas.getContext("2d");
+            const oImageData = oCtx.createImageData(page.width, page.height);
+            for (let i = 0; i < mask.length; i++) {
+              if (mask[i] > 0) {
+                oImageData.data[i * 4] = 0;
+                oImageData.data[i * 4 + 1] = 161;
+                oImageData.data[i * 4 + 2] = 255;
+                oImageData.data[i * 4 + 3] = 150;
+              }
+            }
+            oCtx.putImageData(oImageData, 0, 0);
+            setSelectionOverlay(overlayCanvas);
+            
+            // Calculate bounds
+            let minX = page.width, maxX = 0, minY = page.height, maxY = 0;
+            let found = false;
+            for (let i = 0; i < mask.length; i++) {
+              if (mask[i] > 0) {
+                const x = i % page.width, y = Math.floor(i / page.width);
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                found = true;
+              }
+            }
+            setSelection(mask, found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null);
+          }
+        };
+        img.src = dataURL;
+      }
+      return;
+    }
+
 
     // Update Marquee Selection
     if (marquee) {
