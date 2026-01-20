@@ -1047,6 +1047,90 @@ export default function CanvasStage({ stageRef }) {
       return;
     }
 
+    // Magic Wand Tool - Color-based selection
+    if (activeTool === "magic-wand" || activeTool === "quick-select") {
+      e.cancelBubble = true;
+      
+      const stage = stageRef.current;
+      if (!stage) return;
+      
+      try {
+        const dataURL = stage.toDataURL();
+        const img = new Image();
+        
+        img.onload = () => {
+          const tempCanvas = document.createElement("canvas");
+          tempCanvas.width = page.width;
+          tempCanvas.height = page.height;
+          const tempCtx = tempCanvas.getContext("2d");
+          tempCtx.drawImage(img, 0, 0);
+          
+          const imageData = tempCtx.getImageData(0, 0, page.width, page.height);
+          const data = imageData.data;
+          
+          const startX = Math.round(ptr.x);
+          const startY = Math.round(ptr.y);
+          const startIdx = (startY * page.width + startX) * 4;
+          const targetR = data[startIdx];
+          const targetG = data[startIdx + 1];
+          const targetB = data[startIdx + 2];
+          
+          const tolerance = activeTool === "quick-select" ? 50 : 32;
+          
+          // Flood fill to find selection area
+          const visited = new Set();
+          const selectionMask = new Uint8Array(page.width * page.height);
+          const stack = [[startX, startY]];
+          
+          let minX = startX, maxX = startX, minY = startY, maxY = startY;
+          
+          while (stack.length > 0) {
+            const [x, y] = stack.pop();
+            const key = `${x},${y}`;
+            
+            if (x < 0 || x >= page.width || y < 0 || y >= page.height) continue;
+            if (visited.has(key)) continue;
+            visited.add(key);
+            
+            const idx = (y * page.width + x) * 4;
+            const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+            
+            const diff = Math.abs(r - targetR) + Math.abs(g - targetG) + Math.abs(b - targetB);
+            if (diff > tolerance) continue;
+            
+            selectionMask[y * page.width + x] = 255;
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+            
+            stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+          }
+          
+          // Create marching ants selection overlay
+          const selWidth = maxX - minX + 1;
+          const selHeight = maxY - minY + 1;
+          
+          if (selWidth > 2 && selHeight > 2) {
+            setMarquee({
+              x: minX,
+              y: minY,
+              width: selWidth,
+              height: selHeight,
+              type: 'magic-wand',
+              mask: selectionMask
+            });
+            
+            console.log(`Magic Wand selected: ${selWidth}x${selHeight} area, ${visited.size} pixels`);
+          }
+        };
+        
+        img.src = dataURL;
+      } catch (error) {
+        console.error("Magic Wand error:", error);
+      }
+      
+      return;
+    }
+
     // Paint Bucket Tool - Flood fill
     if (activeTool === "paintbucket" || activeTool === "paint-bucket") {
       e.cancelBubble = true;
