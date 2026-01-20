@@ -13,6 +13,7 @@ import ResizableLayout from "./components/ResizableLayout";
 import StatusBar from "./components/StatusBar";
 import ShortcutsModal from "./components/ShortcutsModal";
 import TopOptionsBar from "./components/TopOptionsBar";
+import ToolOptionsBar from "./components/ToolOptionsBar";
 import AdjustmentsDialog from "./components/AdjustmentsDialog";
 import { exportStageAsBlob, exportStageAsSVG, exportStageToPDF, downloadBlob } from "./io/exporters";
 import { useEditorStore } from "./store/editorStore";
@@ -359,13 +360,14 @@ if (layer.canvas) {
                 <LayerPanel stageRef={stageRef} />
             </div>
             ) : null}
-            center={
-            <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-                <CanvasStage stageRef={stageRef} />
-                <StatusBar />
-            </div>
-            }
-            right={panelVisibility.properties ? <RightPanel /> : null}
+              center={
+              <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+                  <ToolOptionsBar />
+                  <CanvasStage stageRef={stageRef} />
+                  <StatusBar />
+              </div>
+              }
+              right={panelVisibility.properties ? <RightPanel /> : null}
         />
         </div>
       </div>

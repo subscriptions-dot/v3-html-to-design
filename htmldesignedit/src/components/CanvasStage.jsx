@@ -1054,8 +1054,13 @@ export default function CanvasStage({ stageRef }) {
       const stage = stageRef.current;
       if (!stage) return;
       
+      const { magicWandTolerance, magicWandContiguous, setSelection } = useEditorStore.getState();
+      const tolerance = magicWandTolerance * 3; // Scale tolerance for RGB sum
+      
       try {
-        const dataURL = stage.toDataURL();
+        // Get visible canvas area
+        const pixelRatio = 1;
+        const dataURL = stage.toDataURL({ pixelRatio });
         const img = new Image();
         
         img.onload = () => {
@@ -1063,19 +1068,23 @@ export default function CanvasStage({ stageRef }) {
           tempCanvas.width = page.width;
           tempCanvas.height = page.height;
           const tempCtx = tempCanvas.getContext("2d");
-          tempCtx.drawImage(img, 0, 0);
+          
+          // Draw stage image scaled to page size
+          tempCtx.drawImage(img, 0, 0, page.width, page.height);
           
           const imageData = tempCtx.getImageData(0, 0, page.width, page.height);
           const data = imageData.data;
           
-          const startX = Math.round(ptr.x);
-          const startY = Math.round(ptr.y);
+          // Get click position in canvas coordinates
+          const startX = Math.max(0, Math.min(page.width - 1, Math.round(ptr.x)));
+          const startY = Math.max(0, Math.min(page.height - 1, Math.round(ptr.y)));
+          
           const startIdx = (startY * page.width + startX) * 4;
           const targetR = data[startIdx];
           const targetG = data[startIdx + 1];
           const targetB = data[startIdx + 2];
           
-          const tolerance = activeTool === "quick-select" ? 50 : 32;
+          console.log(`Magic Wand: Click at (${startX}, ${startY}), Target color: rgb(${targetR}, ${targetG}, ${targetB}), Tolerance: ${tolerance}`);
           
           // Flood fill to find selection area
           const visited = new Set();
@@ -1083,33 +1092,54 @@ export default function CanvasStage({ stageRef }) {
           const stack = [[startX, startY]];
           
           let minX = startX, maxX = startX, minY = startY, maxY = startY;
+          let selectedPixels = 0;
           
-          while (stack.length > 0) {
-            const [x, y] = stack.pop();
-            const key = `${x},${y}`;
-            
-            if (x < 0 || x >= page.width || y < 0 || y >= page.height) continue;
-            if (visited.has(key)) continue;
-            visited.add(key);
-            
-            const idx = (y * page.width + x) * 4;
-            const r = data[idx], g = data[idx + 1], b = data[idx + 2];
-            
-            const diff = Math.abs(r - targetR) + Math.abs(g - targetG) + Math.abs(b - targetB);
-            if (diff > tolerance) continue;
-            
-            selectionMask[y * page.width + x] = 255;
-            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-            
-            stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+          if (magicWandContiguous) {
+            // Contiguous selection (flood fill)
+            while (stack.length > 0) {
+              const [x, y] = stack.pop();
+              const key = y * page.width + x;
+              
+              if (x < 0 || x >= page.width || y < 0 || y >= page.height) continue;
+              if (visited.has(key)) continue;
+              visited.add(key);
+              
+              const idx = key * 4;
+              const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+              
+              const diff = Math.abs(r - targetR) + Math.abs(g - targetG) + Math.abs(b - targetB);
+              if (diff > tolerance) continue;
+              
+              selectionMask[key] = 255;
+              selectedPixels++;
+              minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+              minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+              
+              stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+            }
+          } else {
+            // Non-contiguous (select all similar colors)
+            for (let y = 0; y < page.height; y++) {
+              for (let x = 0; x < page.width; x++) {
+                const idx = (y * page.width + x) * 4;
+                const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                const diff = Math.abs(r - targetR) + Math.abs(g - targetG) + Math.abs(b - targetB);
+                
+                if (diff <= tolerance) {
+                  selectionMask[y * page.width + x] = 255;
+                  selectedPixels++;
+                  minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                  minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                }
+              }
+            }
           }
           
           // Create marching ants selection overlay
           const selWidth = maxX - minX + 1;
           const selHeight = maxY - minY + 1;
           
-          if (selWidth > 2 && selHeight > 2) {
+          if (selectedPixels > 0) {
             setMarquee({
               x: minX,
               y: minY,
@@ -1119,7 +1149,12 @@ export default function CanvasStage({ stageRef }) {
               mask: selectionMask
             });
             
-            console.log(`Magic Wand selected: ${selWidth}x${selHeight} area, ${visited.size} pixels`);
+            // Also store in global selection state
+            setSelection(selectionMask, { x: minX, y: minY, width: selWidth, height: selHeight });
+            
+            console.log(`Magic Wand: Selected ${selectedPixels} pixels in ${selWidth}x${selHeight} area`);
+          } else {
+            console.log("Magic Wand: No pixels selected");
           }
         };
         

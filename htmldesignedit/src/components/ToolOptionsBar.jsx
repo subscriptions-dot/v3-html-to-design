@@ -1,0 +1,189 @@
+import React from 'react';
+import { useEditorStore } from '../store/editorStore';
+
+export default function ToolOptionsBar() {
+  const { 
+    activeTool,
+    magicWandTolerance, setMagicWandTolerance,
+    magicWandContiguous, setMagicWandContiguous,
+    magicWandAntiAlias, setMagicWandAntiAlias,
+    clearSelection,
+    brushSize, setBrushSize,
+    brushHardness, setBrushHardness,
+    theme
+  } = useEditorStore();
+
+  const isDark = theme === 'dark';
+  const colors = {
+    bg: isDark ? '#3c3c3c' : '#f0f0f0',
+    border: isDark ? '#555' : '#ccc',
+    text: isDark ? '#e8eaed' : '#333',
+    accent: '#1a73e8'
+  };
+
+  const renderMagicWandOptions = () => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <label style={{ fontSize: '12px', color: colors.text }}>Tolerance:</label>
+        <input
+          type="range"
+          min="0"
+          max="255"
+          value={magicWandTolerance}
+          onChange={(e) => setMagicWandTolerance(parseInt(e.target.value))}
+          style={{ width: '100px', cursor: 'pointer' }}
+        />
+        <input
+          type="number"
+          min="0"
+          max="255"
+          value={magicWandTolerance}
+          onChange={(e) => setMagicWandTolerance(parseInt(e.target.value) || 0)}
+          style={{
+            width: '50px',
+            padding: '4px 8px',
+            border: `1px solid ${colors.border}`,
+            borderRadius: '4px',
+            backgroundColor: isDark ? '#2a2a2a' : '#fff',
+            color: colors.text,
+            fontSize: '12px'
+          }}
+        />
+      </div>
+
+      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.text, cursor: 'pointer' }}>
+        <input
+          type="checkbox"
+          checked={magicWandContiguous}
+          onChange={(e) => setMagicWandContiguous(e.target.checked)}
+          style={{ cursor: 'pointer' }}
+        />
+        Contiguous
+      </label>
+
+      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.text, cursor: 'pointer' }}>
+        <input
+          type="checkbox"
+          checked={magicWandAntiAlias}
+          onChange={(e) => setMagicWandAntiAlias(e.target.checked)}
+          style={{ cursor: 'pointer' }}
+        />
+        Anti-alias
+      </label>
+
+      <button
+        onClick={clearSelection}
+        style={{
+          padding: '4px 12px',
+          fontSize: '11px',
+          border: `1px solid ${colors.border}`,
+          borderRadius: '4px',
+          backgroundColor: isDark ? '#2a2a2a' : '#fff',
+          color: colors.text,
+          cursor: 'pointer'
+        }}
+      >
+        Deselect (Ctrl+D)
+      </button>
+    </div>
+  );
+
+  const renderBrushOptions = () => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <label style={{ fontSize: '12px', color: colors.text }}>Size:</label>
+        <input
+          type="range"
+          min="1"
+          max="500"
+          value={brushSize || 20}
+          onChange={(e) => setBrushSize && setBrushSize(parseInt(e.target.value))}
+          style={{ width: '100px', cursor: 'pointer' }}
+        />
+        <span style={{ fontSize: '12px', color: colors.text, minWidth: '40px' }}>{brushSize || 20}px</span>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <label style={{ fontSize: '12px', color: colors.text }}>Hardness:</label>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          value={brushHardness || 100}
+          onChange={(e) => setBrushHardness && setBrushHardness(parseInt(e.target.value))}
+          style={{ width: '80px', cursor: 'pointer' }}
+        />
+        <span style={{ fontSize: '12px', color: colors.text, minWidth: '35px' }}>{brushHardness || 100}%</span>
+      </div>
+    </div>
+  );
+
+  const renderSelectOptions = () => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+      <span style={{ fontSize: '12px', color: colors.text }}>
+        <i className="ri-cursor-fill" style={{ marginRight: 6 }} />
+        Move / Select Tool - Click to select, drag to move layers
+      </span>
+    </div>
+  );
+
+  const renderMarqueeOptions = () => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+      <span style={{ fontSize: '12px', color: colors.text }}>
+        <i className="ri-checkbox-blank-line" style={{ marginRight: 6 }} />
+        Marquee - Drag to create rectangular selection
+      </span>
+      <button
+        onClick={clearSelection}
+        style={{
+          padding: '4px 12px',
+          fontSize: '11px',
+          border: `1px solid ${colors.border}`,
+          borderRadius: '4px',
+          backgroundColor: isDark ? '#2a2a2a' : '#fff',
+          color: colors.text,
+          cursor: 'pointer'
+        }}
+      >
+        Deselect
+      </button>
+    </div>
+  );
+
+  const getToolOptions = () => {
+    switch (activeTool) {
+      case 'magic-wand':
+      case 'quick-select':
+        return renderMagicWandOptions();
+      case 'brush':
+      case 'eraser':
+        return renderBrushOptions();
+      case 'select':
+      case 'move':
+        return renderSelectOptions();
+      case 'marquee':
+      case 'lasso':
+        return renderMarqueeOptions();
+      default:
+        return (
+          <span style={{ fontSize: '12px', color: colors.text }}>
+            {activeTool ? activeTool.charAt(0).toUpperCase() + activeTool.slice(1).replace('-', ' ') : 'Select'} Tool
+          </span>
+        );
+    }
+  };
+
+  return (
+    <div style={{
+      height: '36px',
+      backgroundColor: colors.bg,
+      borderBottom: `1px solid ${colors.border}`,
+      display: 'flex',
+      alignItems: 'center',
+      padding: '0 16px',
+      fontFamily: '"Open Sans", sans-serif'
+    }}>
+      {getToolOptions()}
+    </div>
+  );
+}

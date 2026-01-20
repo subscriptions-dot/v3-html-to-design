@@ -52,6 +52,20 @@ export const useEditorStore = create((set, get) => ({
   toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
   setTheme: (theme) => set({ theme }),
 
+  // Magic Wand / Selection Tool Options
+  magicWandTolerance: 32,
+  setMagicWandTolerance: (val) => set({ magicWandTolerance: val }),
+  magicWandContiguous: true,
+  setMagicWandContiguous: (val) => set({ magicWandContiguous: val }),
+  magicWandAntiAlias: true,
+  setMagicWandAntiAlias: (val) => set({ magicWandAntiAlias: val }),
+  
+  // Current Selection (for Magic Wand, Marquee, Lasso)
+  selectionMask: null,
+  selectionBounds: null,
+  setSelection: (mask, bounds) => set({ selectionMask: mask, selectionBounds: bounds }),
+  clearSelection: () => set({ selectionMask: null, selectionBounds: null }),
+
   // Grid & Snap State
   gridEnabled: false,
   snapEnabled: false,
