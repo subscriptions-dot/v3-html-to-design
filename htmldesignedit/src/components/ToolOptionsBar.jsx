@@ -21,79 +21,91 @@ export default function ToolOptionsBar() {
     accent: '#1a73e8'
   };
 
-  const renderMagicWandOptions = () => {
-    const { selectionMask } = useEditorStore();
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <label style={{ fontSize: '12px', color: colors.text }}>Tolerance:</label>
-          <input
-            type="range"
-            min="0"
-            max="255"
-            value={magicWandTolerance}
-            onChange={(e) => setMagicWandTolerance(parseInt(e.target.value))}
-            style={{ width: '100px', cursor: 'pointer' }}
-          />
-          <input
-            type="number"
-            min="0"
-            max="255"
-            value={magicWandTolerance}
-            onChange={(e) => setMagicWandTolerance(parseInt(e.target.value) || 0)}
-            style={{
-              width: '50px',
-              padding: '4px 8px',
-              border: `1px solid ${colors.border}`,
-              borderRadius: '4px',
-              backgroundColor: isDark ? '#2a2a2a' : '#fff',
-              color: colors.text,
-              fontSize: '12px'
-            }}
-          />
+    const renderMagicWandOptions = () => {
+      const { selectionMask } = useEditorStore();
+      return (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', width: '100%' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label style={{ fontSize: '12px', color: colors.text, fontWeight: '500' }}>Sensitivity:</label>
+            <input
+              type="range"
+              min="0"
+              max="255"
+              value={magicWandTolerance}
+              onChange={(e) => setMagicWandTolerance(parseInt(e.target.value))}
+              style={{ width: '80px', cursor: 'pointer' }}
+            />
+            <input
+              type="number"
+              min="0"
+              max="255"
+              value={magicWandTolerance}
+              onChange={(e) => setMagicWandTolerance(parseInt(e.target.value) || 0)}
+              style={{
+                width: '45px',
+                padding: '2px 4px',
+                border: `1px solid ${colors.border}`,
+                borderRadius: '4px',
+                backgroundColor: isDark ? '#2a2a2a' : '#fff',
+                color: colors.text,
+                fontSize: '11px'
+              }}
+            />
+          </div>
+  
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', borderLeft: `1px solid ${colors.border}`, paddingLeft: '12px' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.text, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={magicWandContiguous}
+                onChange={(e) => setMagicWandContiguous(e.target.checked)}
+                style={{ cursor: 'pointer' }}
+              />
+              Contiguous
+            </label>
+  
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.text, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={magicWandAntiAlias}
+                onChange={(e) => setMagicWandAntiAlias(e.target.checked)}
+                style={{ cursor: 'pointer' }}
+              />
+              Anti-alias
+            </label>
+          </div>
+  
+          {selectionMask && (
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span style={{ fontSize: '11px', color: colors.text, opacity: 0.7 }}>Selection Active</span>
+              <button
+                onClick={clearSelection}
+                style={{
+                  padding: '4px 12px',
+                  fontSize: '11px',
+                  border: `1px solid #d93025`,
+                  borderRadius: '4px',
+                  backgroundColor: '#d93025',
+                  color: '#fff',
+                  cursor: 'pointer',
+                  fontWeight: 'bold',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
+                }}
+              >
+                Deselect (Ctrl+D)
+              </button>
+            </div>
+          )}
+          
+          {!selectionMask && (
+            <div style={{ marginLeft: 'auto', fontSize: '11px', color: colors.text, opacity: 0.6 }}>
+              <i className="ri-information-line" style={{ marginRight: 4 }} />
+              Click on the image to select a color area
+            </div>
+          )}
         </div>
-
-        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.text, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={magicWandContiguous}
-            onChange={(e) => setMagicWandContiguous(e.target.checked)}
-            style={{ cursor: 'pointer' }}
-          />
-          Contiguous
-        </label>
-
-        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.text, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={magicWandAntiAlias}
-            onChange={(e) => setMagicWandAntiAlias(e.target.checked)}
-            style={{ cursor: 'pointer' }}
-          />
-          Anti-alias
-        </label>
-
-        {selectionMask && (
-          <button
-            onClick={clearSelection}
-            style={{
-              padding: '4px 12px',
-              fontSize: '11px',
-              border: `1px solid ${colors.accent}`,
-              borderRadius: '4px',
-              backgroundColor: colors.accent,
-              color: '#fff',
-              cursor: 'pointer',
-              fontWeight: 'bold',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
-            }}
-          >
-            Deselect (Ctrl+D)
-          </button>
-        )}
-      </div>
-    );
-  };
+      );
+    };
 
   const renderBrushOptions = () => (
     <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>

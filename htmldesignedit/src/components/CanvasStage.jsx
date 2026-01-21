@@ -430,6 +430,19 @@ export default function CanvasStage({ stageRef }) {
 
   // Selection Overlay State (Pixel Mask for Magic Wand)
   const [selectionOverlay, setSelectionOverlay] = useState(null); // Canvas element
+  const [marchingAntsOffset, setMarchingAntsOffset] = useState(0);
+
+  // Animate marching ants
+  useEffect(() => {
+    if (!selectionOverlay) return;
+    let anim;
+    const tick = () => {
+      setMarchingAntsOffset((prev) => (prev + 0.5) % 10);
+      anim = requestAnimationFrame(tick);
+    };
+    anim = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(anim);
+  }, [selectionOverlay]);
 
   // Clear overlay when selection is cleared in store
   useEffect(() => {
@@ -1207,52 +1220,60 @@ export default function CanvasStage({ stageRef }) {
             bounds = found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
           }
 
-            if (mask) {
-              // Create visualization canvas for selectionOverlay
-              const overlayCanvas = document.createElement("canvas");
-              overlayCanvas.width = page.width;
-              overlayCanvas.height = page.height;
-              const oCtx = overlayCanvas.getContext("2d");
-              
-              // Fill with blue semi-transparent color
-              const oImageData = oCtx.createImageData(page.width, page.height);
-              for (let i = 0; i < mask.length; i++) {
-                if (mask[i] > 0) {
-                  oImageData.data[i * 4] = 0;     // Red
-                  oImageData.data[i * 4 + 1] = 161; // Green
-                  oImageData.data[i * 4 + 2] = 255; // Blue
-                  oImageData.data[i * 4 + 3] = 100; // Alpha (lighter)
-                }
-              }
-              oCtx.putImageData(oImageData, 0, 0);
-              
-              // Add a thin white outline to make it more visible
-              oCtx.strokeStyle = "white";
-              oCtx.lineWidth = 1;
-              oCtx.lineJoin = "round";
-              
-              // Simple edge detection for outline
-              oCtx.beginPath();
-              for (let y = 0; y < page.height; y++) {
-                for (let x = 0; x < page.width; x++) {
-                  const i = y * page.width + x;
+              if (mask) {
+                // Create visualization canvas for selectionOverlay
+                const overlayCanvas = document.createElement("canvas");
+                overlayCanvas.width = page.width;
+                overlayCanvas.height = page.height;
+                const oCtx = overlayCanvas.getContext("2d");
+                
+                // Fill with blue semi-transparent color (higher visibility)
+                const oImageData = oCtx.createImageData(page.width, page.height);
+                for (let i = 0; i < mask.length; i++) {
                   if (mask[i] > 0) {
-                    // Check if neighbors are empty
-                    const isEdge = (x > 0 && mask[i-1] === 0) || 
-                                   (x < page.width-1 && mask[i+1] === 0) ||
-                                   (y > 0 && mask[i-page.width] === 0) ||
-                                   (y < page.height-1 && mask[i+page.width] === 0);
-                    if (isEdge) {
-                      oCtx.rect(x, y, 1, 1);
+                    oImageData.data[i * 4] = 26;    // vibrant blue
+                    oImageData.data[i * 4 + 1] = 115;
+                    oImageData.data[i * 4 + 2] = 232;
+                    oImageData.data[i * 4 + 3] = 80; // slightly more transparent for fill
+                  }
+                }
+                oCtx.putImageData(oImageData, 0, 0);
+                
+                // Add high-visibility outline (marching ants style but static for now)
+                oCtx.lineJoin = "round";
+                
+                // Edge detection loop to build outline path
+                oCtx.beginPath();
+                for (let y = 0; y < page.height; y++) {
+                  for (let x = 0; x < page.width; x++) {
+                    const i = y * page.width + x;
+                    if (mask[i] > 0) {
+                      const isEdge = (x > 0 && mask[i-1] === 0) || 
+                                     (x < page.width-1 && mask[i+1] === 0) ||
+                                     (y > 0 && mask[i-page.width] === 0) ||
+                                     (y < page.height-1 && mask[i+page.width] === 0);
+                      if (isEdge) {
+                        oCtx.rect(x, y, 1, 1);
+                      }
                     }
                   }
                 }
+                
+                // 1st pass: Thick white border
+                oCtx.strokeStyle = "white";
+                oCtx.lineWidth = 2.5;
+                oCtx.stroke();
+                
+                // 2nd pass: Dashed black border (for contrast)
+                oCtx.strokeStyle = "black";
+                oCtx.lineWidth = 1.2;
+                oCtx.setLineDash([5, 5]);
+                oCtx.stroke();
+                
+                setSelectionOverlay(overlayCanvas);
+                setSelection(mask, bounds);
               }
-              oCtx.stroke();
-              
-              setSelectionOverlay(overlayCanvas);
-              setSelection(mask, bounds);
-            }
+
         };
         img.src = dataURL;
       } catch (error) {
@@ -1662,36 +1683,63 @@ export default function CanvasStage({ stageRef }) {
           
           const mask = tool.paintSelection(imageData, Math.round(ptr.x), Math.round(ptr.y), currentMask);
           
-          if (mask) {
-            const overlayCanvas = document.createElement("canvas");
-            overlayCanvas.width = page.width;
-            overlayCanvas.height = page.height;
-            const oCtx = overlayCanvas.getContext("2d");
-            const oImageData = oCtx.createImageData(page.width, page.height);
-            for (let i = 0; i < mask.length; i++) {
-              if (mask[i] > 0) {
-                oImageData.data[i * 4] = 0;
-                oImageData.data[i * 4 + 1] = 161;
-                oImageData.data[i * 4 + 2] = 255;
-                oImageData.data[i * 4 + 3] = 150;
+            if (mask) {
+              const overlayCanvas = document.createElement("canvas");
+              overlayCanvas.width = page.width;
+              overlayCanvas.height = page.height;
+              const oCtx = overlayCanvas.getContext("2d");
+              
+              // Fill with vibrant blue
+              const oImageData = oCtx.createImageData(page.width, page.height);
+              for (let i = 0; i < mask.length; i++) {
+                if (mask[i] > 0) {
+                  oImageData.data[i * 4] = 26;
+                  oImageData.data[i * 4 + 1] = 115;
+                  oImageData.data[i * 4 + 2] = 232;
+                  oImageData.data[i * 4 + 3] = 80;
+                }
               }
-            }
-            oCtx.putImageData(oImageData, 0, 0);
-            setSelectionOverlay(overlayCanvas);
-            
-            // Calculate bounds
-            let minX = page.width, maxX = 0, minY = page.height, maxY = 0;
-            let found = false;
-            for (let i = 0; i < mask.length; i++) {
-              if (mask[i] > 0) {
-                const x = i % page.width, y = Math.floor(i / page.width);
-                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-                found = true;
+              oCtx.putImageData(oImageData, 0, 0);
+              
+              // High-visibility border
+              oCtx.lineJoin = "round";
+              oCtx.beginPath();
+              for (let y = 0; y < page.height; y++) {
+                for (let x = 0; x < page.width; x++) {
+                  const i = y * page.width + x;
+                  if (mask[i] > 0) {
+                    const isEdge = (x > 0 && mask[i-1] === 0) || 
+                                   (x < page.width-1 && mask[i+1] === 0) ||
+                                   (y > 0 && mask[i-page.width] === 0) ||
+                                   (y < page.height-1 && mask[i+page.width] === 0);
+                    if (isEdge) oCtx.rect(x, y, 1, 1);
+                  }
+                }
               }
+              oCtx.strokeStyle = "white";
+              oCtx.lineWidth = 2.5;
+              oCtx.stroke();
+              oCtx.strokeStyle = "black";
+              oCtx.lineWidth = 1.2;
+              oCtx.setLineDash([5, 5]);
+              oCtx.stroke();
+              
+              setSelectionOverlay(overlayCanvas);
+              
+              // Calculate bounds
+              let minX = page.width, maxX = 0, minY = page.height, maxY = 0;
+              let found = false;
+              for (let i = 0; i < mask.length; i++) {
+                if (mask[i] > 0) {
+                  const x = i % page.width, y = Math.floor(i / page.width);
+                  minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                  minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                  found = true;
+                }
+              }
+              setSelection(mask, found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null);
             }
-            setSelection(mask, found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null);
-          }
+
         };
         img.src = dataURL;
       }
