@@ -8,6 +8,7 @@ export default function ToolOptionsBar() {
     magicWandContiguous, setMagicWandContiguous,
     magicWandAntiAlias, setMagicWandAntiAlias,
     clearSelection,
+    selectionMask,
     brushSize, setBrushSize,
     brushHardness, setBrushHardness,
     theme
@@ -22,7 +23,6 @@ export default function ToolOptionsBar() {
   };
 
     const renderMagicWandOptions = () => {
-      const { selectionMask } = useEditorStore();
       return (
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', width: '100%' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

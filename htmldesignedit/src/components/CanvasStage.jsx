@@ -1488,7 +1488,7 @@ export default function CanvasStage({ stageRef }) {
       return;
     }
 
-    const clickedOnStage = e.target === e.target.getStage();
+      const clickedOnStage = e.target === e.target.getStage();
 
     // 5. Move Tool / Select Tool (Auto-Select and Move)
     if (activeTool === "select" || activeTool === "move") {
@@ -1507,13 +1507,10 @@ export default function CanvasStage({ stageRef }) {
         selectedIds,
         (layerId, isMultiSelect) => {
           if (isMultiSelect && layerId) {
-            // Shift+Click: use store's toggleSelection for multi-select
             toggleSelection(layerId, true);
           } else if (layerId) {
-            // Single click: replace selection entirely (use setSelected, not toggle)
             setSelected(layerId);
           } else {
-            // Clear selection (clicked empty area)
             setSelected(null);
           }
         },
@@ -1522,6 +1519,12 @@ export default function CanvasStage({ stageRef }) {
 
       // Store which layer was clicked - used to determine if drag should happen
       dragInitiatedOnLayer.current = result.layerId;
+
+      // If no layer clicked and select tool, start drag selection
+      if (!result.layerId && activeTool === "select") {
+        startPos.current = { x: ptr.x, y: ptr.y };
+        setMarquee({ x: ptr.x, y: ptr.y, width: 0, height: 0 });
+      }
 
       return;
     }
@@ -1686,7 +1689,7 @@ export default function CanvasStage({ stageRef }) {
           const tool = quickSelectionToolRef.current;
           tool.edgeTolerance = magicWandTolerance;
           
-          const mask = tool.paintSelection(imageData, Math.round(ptr.x), Math.round(ptr.y), currentMask);
+            const mask = tool.paintSelection(imageData, Math.round(ptr.x), Math.round(ptr.y), currentMask, page.width, page.height);
           
             if (mask) {
               const overlayCanvas = document.createElement("canvas");
