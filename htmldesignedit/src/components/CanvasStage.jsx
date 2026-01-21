@@ -400,8 +400,14 @@ export default function CanvasStage({ stageRef }) {
     removeGuide,
     clearGuides,
     activeColor,
+    selectionMask,
+    clearSelection,
+    addNodes,
+    updateMultipleNodes,
   } = useEditorStore();
   const trRef = useRef(null);
+  const [selectionOverlay, setSelectionOverlay] = useState(null);
+  const [marchingAntsOffset, setMarchingAntsOffset] = useState(0);
   // Tool instances (following PhotoDemon's pattern)
   const moveToolRef = useRef(new MoveTool());
   const textToolRef = useRef(new TextTool());
@@ -3474,16 +3480,18 @@ export default function CanvasStage({ stageRef }) {
                 </Group>
               )}
 
-            {/* Selection Overlay (Magic Wand etc) */}
-              {selectionOverlay && (
-                <KonvaImage
-                  image={selectionOverlay}
-                  x={0}
-                  y={0}
-                  opacity={0.4}
-                  listening={false}
-                />
-              )}
+              {/* Selection Overlay (Magic Wand etc) */}
+                {selectionOverlay && (
+                  <KonvaImage
+                    image={selectionOverlay}
+                    x={0}
+                    y={0}
+                    opacity={0.6}
+                    listening={false}
+                    shadowColor="black"
+                    shadowBlur={2}
+                  />
+                )}
 
             {/* Transformer - Hide if cropping */}
             {activeTool !== "crop" && (
