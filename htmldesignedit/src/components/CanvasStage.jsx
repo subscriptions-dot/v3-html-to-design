@@ -413,25 +413,6 @@ export default function CanvasStage({ stageRef }) {
   const quickSelectionToolRef = useRef(new QuickSelectionTool());
   const isSelectionProcessing = useRef(false); // Lock to prevent race conditions
 
-  // Update Transformer on selection change
-  useEffect(() => {
-    if (trRef.current && stageRef.current) {
-      const nodesToTransform = selectedIds
-        .map((id) => stageRef.current.findOne(`#node-${id}`))
-        .filter((node) => node);
-
-      trRef.current.nodes(nodesToTransform);
-      trRef.current.getLayer()?.batchDraw();
-    }
-  }, [selectedIds, nodes]);
-
-  // Selection Overlay State (Marching Ants)
-  const [selectionPath, setSelectionPath] = useState(null);
-
-  // Selection Overlay State (Pixel Mask for Magic Wand)
-  const [selectionOverlay, setSelectionOverlay] = useState(null); // Canvas element
-  const [marchingAntsOffset, setMarchingAntsOffset] = useState(0);
-
   // Animate marching ants
   useEffect(() => {
     if (!selectionOverlay) return;
@@ -1648,34 +1629,27 @@ export default function CanvasStage({ stageRef }) {
         dragInitiatedOnLayer.current &&
         selectedIds.includes(dragInitiatedOnLayer.current);
 
-      if (selectedLayers.length > 0 && isMouseDown && canDrag) {
-        // Apply smart snap
-        if (snapEnabled && selectedLayers.length === 1) {
-          const layer = selectedLayers[0];
-          const bounds = smartSnapRef.current.getNodeBounds(layer);
-          const targets = smartSnapRef.current.calculateSnapTargets(page, nodes, guides, [layer.id]);
-          const snapResult = smartSnapRef.current.snap(bounds, targets);
+        if (selectedLayers.length > 0 && isMouseDown && canDrag) {
+          const { updateMultipleNodes } = useEditorStore.getState();
+          const updatesMap = {};
 
-          if (snapResult.snapped) {
-            setSnapLines({ h: snapResult.snapLinesH, v: snapResult.snapLinesV });
-          } else {
-            setSnapLines({ h: [], v: [] });
+          const moved = moveTool.handleMouseMove(
+            ptr.x,
+            ptr.y,
+            selectedLayers,
+            (layerId, updates) => {
+              updatesMap[layerId] = updates;
+            },
+          );
+
+          if (Object.keys(updatesMap).length > 0) {
+            updateMultipleNodes(updatesMap);
+          }
+
+          if (moved) {
+            return; // Layer was moved, don't process other tools
           }
         }
-
-        const moved = moveTool.handleMouseMove(
-          ptr.x,
-          ptr.y,
-          selectedLayers,
-          (layerId, updates) => {
-            updateNode(layerId, updates);
-          },
-        );
-
-        if (moved) {
-          return; // Layer was moved, don't process other tools
-        }
-      }
     }
 
       // Quick Selection Tool - Paint selection on drag
@@ -2085,12 +2059,13 @@ export default function CanvasStage({ stageRef }) {
 
     if (!transformer || !stage) return;
 
-    if (selectedIds.length === 1) {
-      const selectedNode = stage.findOne(`#node-${selectedIds[0]}`);
-      if (selectedNode) {
-        transformer.nodes([selectedNode]);
-        transformer.getLayer()?.batchDraw();
-      }
+    if (selectedIds.length > 0) {
+      const nodesToTransform = selectedIds
+        .map((id) => stage.findOne(`#node-${id}`))
+        .filter((node) => node);
+      
+      transformer.nodes(nodesToTransform);
+      transformer.getLayer()?.batchDraw();
     } else {
       transformer.nodes([]);
       transformer.getLayer()?.batchDraw();
@@ -2105,11 +2080,10 @@ export default function CanvasStage({ stageRef }) {
     }
     console.log(`✅ Rendering node: ${n.name || n.id} (${n.type})`);
 
-    // Keep Konva draggable enabled ONLY for select/move tools
-    // This enables both click-to-select AND drag functionality through Konva
-    // MoveTool's custom logic still gets first priority in handleMouseDown
-    const isDraggable =
-      !n.locked && (activeTool === "select" || activeTool === "move");
+    // We disable Konva's built-in draggable for individual nodes
+    // and let our custom MoveTool logic in handleMouseMove handle it.
+    // This ensures multi-selection drag works correctly.
+    const isDraggable = false;
 
     if (n.type === "rect") {
       return (

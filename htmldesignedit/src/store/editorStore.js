@@ -131,6 +131,23 @@ export const useEditorStore = create((set, get) => ({
     if (opts.withHistory) get().pushHistory();
   },
 
+  updateNodes: (ids, patch, opts = {}) => {
+    set((s) => ({
+      nodes: s.nodes.map((n) => (ids.includes(n.id) ? { ...n, ...patch } : n)),
+    }));
+    if (opts.withHistory) get().pushHistory();
+  },
+
+  updateMultipleNodes: (updatesMap, opts = {}) => {
+    // updatesMap: { id: patch }
+    set((s) => ({
+      nodes: s.nodes.map((n) => 
+        updatesMap[n.id] ? { ...n, ...updatesMap[n.id] } : n
+      ),
+    }));
+    if (opts.withHistory) get().pushHistory();
+  },
+
   removeNode: (id) => {
     set((s) => ({
       nodes: s.nodes.filter((n) => n.id !== id),

@@ -66,11 +66,9 @@ export class MoveTool {
         const isAlreadySelected = selectedIds.includes(hitTarget.id);
 
         if (shiftKey) {
-          // Shift+Click = Add to selection (multi-select)
-          if (!isAlreadySelected) {
-            selectLayer(hitTarget.id, true); // true = multi-select
-            return { shouldSelect: true, layerId: hitTarget.id, isMultiSelect: true };
-          }
+          // Shift+Click = Toggle selection (multi-select)
+          selectLayer(hitTarget.id, true); // true = multi-select toggle
+          return { shouldSelect: true, layerId: hitTarget.id, isMultiSelect: true };
         } else {
           // Normal click
           if (!isAlreadySelected) {
