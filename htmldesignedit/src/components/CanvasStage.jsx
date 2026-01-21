@@ -1131,36 +1131,39 @@ export default function CanvasStage({ stageRef }) {
 
               // Use tool's createSelection method logic
               const selectionMask = new Uint8Array(width * height);
-
               
+              // Helper for color matching (matching the class logic)
+              const colorMatches = (r, g, b, a, tr, tg, tb, ta, tol) => {
+                if (a === 0 && ta === 0) return true;
+                if (a === 0 || ta === 0) return false;
+                const dr = r - tr, dg = g - tg, db = b - tb, da = a - ta;
+                const dist = Math.sqrt(dr * dr + dg * dg + db * db + da * da);
+                return dist <= tol * 2; // Tolerance 0-255 -> 0-510
+              };
+
               if (magicWandContiguous) {
                 // Flood fill algorithm
                 const stack = [[startX, startY]];
-                const visited = new Set();
+                const visited = new Uint8Array(width * height);
                 let minX = startX, maxX = startX, minY = startY, maxY = startY;
 
                 while (stack.length > 0) {
                   const [x, y] = stack.pop();
                   const key = y * width + x;
-                  if (x < 0 || x >= width || y < 0 || y >= height || visited.has(key)) continue;
-                  visited.add(key);
+                  if (x < 0 || x >= width || y < 0 || y >= height || visited[key]) continue;
+                  visited[key] = 1;
 
                   const idx = key * 4;
-                  const dr = data[idx] - targetR;
-                  const dg = data[idx + 1] - targetG;
-                  const db = data[idx + 2] - targetB;
-                  const da = data[idx + 3] - targetA;
-                  
-                  // Use Euclidean distance
-                  const distance = Math.sqrt(dr * dr + dg * dg + db * db + da * da);
-                  // Normalize tolerance (0-255 -> 0-441)
-                  const maxDistance = magicWandTolerance * Math.sqrt(4);
-
-                  if (distance <= maxDistance) {
+                  if (colorMatches(data[idx], data[idx+1], data[idx+2], data[idx+3], targetR, targetG, targetB, targetA, magicWandTolerance)) {
                     selectionMask[key] = 255;
                     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
                     minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-                    stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+                    
+                    // 4-way connectivity
+                    if (x + 1 < width) stack.push([x + 1, y]);
+                    if (x - 1 >= 0) stack.push([x - 1, y]);
+                    if (y + 1 < height) stack.push([x, y + 1]);
+                    if (y - 1 >= 0) stack.push([x, y - 1]);
                   }
                 }
                 mask = selectionMask;
@@ -1169,17 +1172,10 @@ export default function CanvasStage({ stageRef }) {
                 // Select similar pixels globally
                 let minX = width, maxX = 0, minY = height, maxY = 0;
                 let found = false;
-                const maxDistance = magicWandTolerance * Math.sqrt(4);
 
                 for (let i = 0; i < width * height; i++) {
                   const idx = i * 4;
-                  const dr = data[idx] - targetR;
-                  const dg = data[idx + 1] - targetG;
-                  const db = data[idx + 2] - targetB;
-                  const da = data[idx + 3] - targetA;
-                  
-                  const distance = Math.sqrt(dr * dr + dg * dg + db * db + da * da);
-                  if (distance <= maxDistance) {
+                  if (colorMatches(data[idx], data[idx+1], data[idx+2], data[idx+3], targetR, targetG, targetB, targetA, magicWandTolerance)) {
                     selectionMask[i] = 255;
                     const x = i % width, y = Math.floor(i / width);
                     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
@@ -1211,26 +1207,52 @@ export default function CanvasStage({ stageRef }) {
             bounds = found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
           }
 
-          if (mask) {
-            // Create visualization canvas for selectionOverlay
-            const overlayCanvas = document.createElement("canvas");
-            overlayCanvas.width = page.width;
-            overlayCanvas.height = page.height;
-            const oCtx = overlayCanvas.getContext("2d");
-            const oImageData = oCtx.createImageData(page.width, page.height);
-            for (let i = 0; i < mask.length; i++) {
-              if (mask[i] > 0) {
-                oImageData.data[i * 4] = 0;     // Red
-                oImageData.data[i * 4 + 1] = 161; // Green
-                oImageData.data[i * 4 + 2] = 255; // Blue
-                oImageData.data[i * 4 + 3] = 150; // Alpha
+            if (mask) {
+              // Create visualization canvas for selectionOverlay
+              const overlayCanvas = document.createElement("canvas");
+              overlayCanvas.width = page.width;
+              overlayCanvas.height = page.height;
+              const oCtx = overlayCanvas.getContext("2d");
+              
+              // Fill with blue semi-transparent color
+              const oImageData = oCtx.createImageData(page.width, page.height);
+              for (let i = 0; i < mask.length; i++) {
+                if (mask[i] > 0) {
+                  oImageData.data[i * 4] = 0;     // Red
+                  oImageData.data[i * 4 + 1] = 161; // Green
+                  oImageData.data[i * 4 + 2] = 255; // Blue
+                  oImageData.data[i * 4 + 3] = 100; // Alpha (lighter)
+                }
               }
+              oCtx.putImageData(oImageData, 0, 0);
+              
+              // Add a thin white outline to make it more visible
+              oCtx.strokeStyle = "white";
+              oCtx.lineWidth = 1;
+              oCtx.lineJoin = "round";
+              
+              // Simple edge detection for outline
+              oCtx.beginPath();
+              for (let y = 0; y < page.height; y++) {
+                for (let x = 0; x < page.width; x++) {
+                  const i = y * page.width + x;
+                  if (mask[i] > 0) {
+                    // Check if neighbors are empty
+                    const isEdge = (x > 0 && mask[i-1] === 0) || 
+                                   (x < page.width-1 && mask[i+1] === 0) ||
+                                   (y > 0 && mask[i-page.width] === 0) ||
+                                   (y < page.height-1 && mask[i+page.width] === 0);
+                    if (isEdge) {
+                      oCtx.rect(x, y, 1, 1);
+                    }
+                  }
+                }
+              }
+              oCtx.stroke();
+              
+              setSelectionOverlay(overlayCanvas);
+              setSelection(mask, bounds);
             }
-            oCtx.putImageData(oImageData, 0, 0);
-            
-            setSelectionOverlay(overlayCanvas);
-            setSelection(mask, bounds);
-          }
         };
         img.src = dataURL;
       } catch (error) {
