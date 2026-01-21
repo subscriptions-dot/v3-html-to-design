@@ -1039,29 +1039,31 @@ export default function CanvasStage({ stageRef }) {
       e.cancelBubble = true;
 
       // FINAL FIX: Sample from STAGE (all layers + shapes), not just base Layer
-      const stage = stageRef.current;
-      if (!stage) return;
+          const stage = stageRef.current;
+          if (!stage) return;
 
-      try {
-        // Get composite image of ENTIRE stage (all layers, all shapes)
-        const dataURL = stage.toDataURL();
-        const img = new Image();
+          try {
+            // Fix: Capture stage at 1:1 scale relative to artboard units for accurate sampling
+            const dataURL = stage.toDataURL({
+              pixelRatio: 1 / viewState.scale
+            });
+            const img = new Image();
 
-        img.onload = () => {
-          // Create temp canvas for pixel sampling
-          const tempCanvas = document.createElement("canvas");
-          tempCanvas.width = stage.width();
-          tempCanvas.height = stage.height();
-          const tempCtx = tempCanvas.getContext("2d");
-          tempCtx.drawImage(img, 0, 0);
+            img.onload = () => {
+              // Create temp canvas for pixel sampling at STAGE dimensions
+              const tempCanvas = document.createElement("canvas");
+              tempCanvas.width = stage.width() / viewState.scale;
+              tempCanvas.height = stage.height() / viewState.scale;
+              const tempCtx = tempCanvas.getContext("2d");
+              tempCtx.drawImage(img, 0, 0, tempCanvas.width, tempCanvas.height);
 
-          // Sample pixel at exact coordinates
-          const pixel = tempCtx.getImageData(
-            Math.round(ptr.x),
-            Math.round(ptr.y),
-            1,
-            1,
-          ).data;
+              // Sample pixel at exact coordinates
+              const pixel = tempCtx.getImageData(
+                Math.round(ptr.x + viewState.x / viewState.scale),
+                Math.round(ptr.y + viewState.y / viewState.scale),
+                1,
+                1,
+              ).data;
           const rgba = { r: pixel[0], g: pixel[1], b: pixel[2], a: pixel[3] };
           const hexColor = eyedropperToolRef.current.rgbaToHex(
             rgba.r,
@@ -1103,28 +1105,28 @@ export default function CanvasStage({ stageRef }) {
           selectionMask: currentMask
         } = useEditorStore.getState();
         
-        try {
-          // Get clean artboard image at 1:1 scale from the main content layer
-          const layer = stage.findOne('Layer');
-          if (!layer) return;
-          
-          // Temporarily hide UI elements that shouldn't be sampled (marching ants, transformer)
-          // We do this by capturing only the layer with content
-          const dataURL = layer.toDataURL({ 
-            x: 0, 
-            y: 0, 
-            width: page.width, 
-            height: page.height, 
-            pixelRatio: 1 
-          });
-          
-          const img = new Image();
-          img.onload = () => {
-            const tempCanvas = document.createElement("canvas");
-            tempCanvas.width = page.width;
-            tempCanvas.height = page.height;
-            const tempCtx = tempCanvas.getContext("2d");
-            tempCtx.drawImage(img, 0, 0);
+          try {
+            // Get clean artboard image at 1:1 scale relative to artboard coordinates
+            const layer = stage.findOne('Layer');
+            if (!layer) return;
+            
+            // Fix: Use pixelRatio to capture at 1:1 artboard units, ignoring stage zoom
+            const dataURL = layer.toDataURL({ 
+              x: 0, 
+              y: 0, 
+              width: page.width, 
+              height: page.height, 
+              pixelRatio: 1 / viewState.scale 
+            });
+            
+            const img = new Image();
+            img.onload = () => {
+              const tempCanvas = document.createElement("canvas");
+              tempCanvas.width = page.width;
+              tempCanvas.height = page.height;
+              const tempCtx = tempCanvas.getContext("2d");
+              // Explicitly draw at 1:1 scale
+              tempCtx.drawImage(img, 0, 0, page.width, page.height);
             
             const imageData = tempCtx.getImageData(0, 0, page.width, page.height);
             
@@ -1676,29 +1678,31 @@ export default function CanvasStage({ stageRef }) {
       }
     }
 
-    // Quick Selection Tool - Paint selection on drag
-    if (activeTool === "quick-select" && isMouseDown) {
-      const { magicWandTolerance, setSelection, selectionMask: currentMask } = useEditorStore.getState();
-      
-      const layer = stage.findOne('Layer');
-      if (layer) {
-        const dataURL = layer.toDataURL({ 
-          x: 0, 
-          y: 0, 
-          width: page.width, 
-          height: page.height, 
-          pixelRatio: 1 
-        });
+      // Quick Selection Tool - Paint selection on drag
+      if (activeTool === "quick-select" && isMouseDown) {
+        const { magicWandTolerance, setSelection, selectionMask: currentMask } = useEditorStore.getState();
         
-        const img = new Image();
-        img.onload = () => {
-          const tempCanvas = document.createElement("canvas");
-          tempCanvas.width = page.width;
-          tempCanvas.height = page.height;
-          const tempCtx = tempCanvas.getContext("2d");
-          tempCtx.drawImage(img, 0, 0);
+        const layer = stage.findOne('Layer');
+        if (layer) {
+          // Fix: Use pixelRatio for 1:1 capture
+          const dataURL = layer.toDataURL({ 
+            x: 0, 
+            y: 0, 
+            width: page.width, 
+            height: page.height, 
+            pixelRatio: 1 / viewState.scale 
+          });
           
-          const imageData = tempCtx.getImageData(0, 0, page.width, page.height);
+          const img = new Image();
+          img.onload = () => {
+            const tempCanvas = document.createElement("canvas");
+            tempCanvas.width = page.width;
+            tempCanvas.height = page.height;
+            const tempCtx = tempCanvas.getContext("2d");
+            // Explicitly draw at 1:1 scale
+            tempCtx.drawImage(img, 0, 0, page.width, page.height);
+            
+            const imageData = tempCtx.getImageData(0, 0, page.width, page.height);
           const tool = quickSelectionToolRef.current;
           tool.edgeTolerance = magicWandTolerance;
           
