@@ -410,7 +410,8 @@ export default function CanvasStage({ stageRef }) {
   const gradientToolRef = useRef(new GradientTool());
   const cloneStampToolRef = useRef(new CloneStampTool());
   const magicWandToolRef = useRef(new MagicWandTool());
-  const quickSelectionToolRef = useRef(new QuickSelectionTool()); // Initialize Text Tool
+  const quickSelectionToolRef = useRef(new QuickSelectionTool());
+  const isSelectionProcessing = useRef(false); // Lock to prevent race conditions
 
   // Update Transformer on selection change
   useEffect(() => {
@@ -3365,17 +3366,15 @@ export default function CanvasStage({ stageRef }) {
               )}
 
             {/* Selection Overlay (Magic Wand etc) */}
-            {selectionOverlay && (
-              <Layer listening={false}>
-                {/* Render as semi-transparent red overlay like Quick Mask */}
+              {selectionOverlay && (
                 <KonvaImage
                   image={selectionOverlay}
-                  opacity={0.3}
-                  globalCompositeOperation="source-over"
+                  x={0}
+                  y={0}
+                  opacity={0.4}
+                  listening={false}
                 />
-                {/* Add border/stroke effect if possible, or just the overlay is enough for now */}
-              </Layer>
-            )}
+              )}
 
             {/* Transformer - Hide if cropping */}
             {activeTool !== "crop" && (
