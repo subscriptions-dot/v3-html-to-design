@@ -969,7 +969,13 @@ export default function CanvasStage({ stageRef }) {
     }
 
     const stage = e.target.getStage();
-    const ptr = stage.getRelativePointerPosition();
+    
+    // Convert stage pointer to artboard coordinates (accounting for zoom/pan)
+    const stagePointer = stage.getPointerPosition();
+    const ptr = {
+      x: (stagePointer.x - viewState.x) / viewState.scale,
+      y: (stagePointer.y - viewState.y) / viewState.scale
+    };
 
     // 3. Text Tool - Create or select text layers
     if (activeTool === "text") {
@@ -1550,7 +1556,14 @@ export default function CanvasStage({ stageRef }) {
     }
 
     const stage = e.target.getStage();
-    const ptr = stage.getRelativePointerPosition();
+    
+    // Convert stage pointer to artboard coordinates (accounting for zoom/pan)
+    const stagePointer = stage.getPointerPosition();
+    const ptr = {
+      x: (stagePointer.x - viewState.x) / viewState.scale,
+      y: (stagePointer.y - viewState.y) / viewState.scale
+    };
+    
     const sx = startPos.current.x;
     const sy = startPos.current.y;
 
