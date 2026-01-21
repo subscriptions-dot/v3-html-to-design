@@ -1082,58 +1082,62 @@ export default function CanvasStage({ stageRef }) {
       return;
     }
 
-    // Magic Wand Tool - Color-based selection
-    if (activeTool === "magic-wand" || activeTool === "quick-select") {
-      e.cancelBubble = true;
-      
-      const stage = stageRef.current;
-      if (!stage) return;
-      
-      const { 
-        magicWandTolerance, 
-        magicWandContiguous, 
-        magicWandAntiAlias,
-        setSelection,
-        selectionMask: currentMask
-      } = useEditorStore.getState();
-      
-      try {
-        // Get clean artboard image at 1:1 scale from the main content layer
-        const layer = stage.findOne('Layer');
-        if (!layer) return;
+      // Magic Wand Tool - Color-based selection
+      if (activeTool === "magic-wand" || activeTool === "quick-select") {
+        e.cancelBubble = true;
         
-        // Temporarily hide UI elements that shouldn't be sampled (marching ants, transformer)
-        // We do this by capturing only the layer with content
-        const dataURL = layer.toDataURL({ 
-          x: 0, 
-          y: 0, 
-          width: page.width, 
-          height: page.height, 
-          pixelRatio: 1 
-        });
+        const stage = stageRef.current;
+        if (!stage) return;
         
-        const img = new Image();
-        img.onload = () => {
-          const tempCanvas = document.createElement("canvas");
-          tempCanvas.width = page.width;
-          tempCanvas.height = page.height;
-          const tempCtx = tempCanvas.getContext("2d");
-          tempCtx.drawImage(img, 0, 0);
+        const { 
+          magicWandTolerance, 
+          magicWandContiguous, 
+          magicWandAntiAlias,
+          setSelection,
+          selectionMask: currentMask
+        } = useEditorStore.getState();
+        
+        try {
+          // Get clean artboard image at 1:1 scale from the main content layer
+          const layer = stage.findOne('Layer');
+          if (!layer) return;
           
-          const imageData = tempCtx.getImageData(0, 0, page.width, page.height);
+          // Temporarily hide UI elements that shouldn't be sampled (marching ants, transformer)
+          // We do this by capturing only the layer with content
+          const dataURL = layer.toDataURL({ 
+            x: 0, 
+            y: 0, 
+            width: page.width, 
+            height: page.height, 
+            pixelRatio: 1 
+          });
           
-          // Get click position in artboard coordinates
-          const startX = Math.round(ptr.x);
-          const startY = Math.round(ptr.y);
-          
-          if (startX < 0 || startX >= page.width || startY < 0 || startY >= page.height) return;
-          
-          let mask;
-          let bounds;
+          const img = new Image();
+          img.onload = () => {
+            const tempCanvas = document.createElement("canvas");
+            tempCanvas.width = page.width;
+            tempCanvas.height = page.height;
+            const tempCtx = tempCanvas.getContext("2d");
+            tempCtx.drawImage(img, 0, 0);
+            
+            const imageData = tempCtx.getImageData(0, 0, page.width, page.height);
+            
+            // Get click position in artboard coordinates
+            const startX = Math.round(ptr.x);
+            const startY = Math.round(ptr.y);
+            
+            if (startX < 0 || startX >= page.width || startY < 0 || startY >= page.height) return;
+            
+            let mask;
+            let bounds;
+            
+            // Get dimensions from page (imageData.width can be undefined in some browsers)
+            const width = page.width;
+            const height = page.height;
+            const data = imageData.data;
 
-            if (activeTool === "magic-wand") {
-              const tool = magicWandToolRef.current;
-              const { width, height, data } = imageData;
+              if (activeTool === "magic-wand") {
+                const tool = magicWandToolRef.current;
               
               // Get start color from image data
               const startIdx = (startY * width + startX) * 4;
@@ -1200,25 +1204,26 @@ export default function CanvasStage({ stageRef }) {
                 bounds = found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
               }
             } else {
-
-            // Quick Selection Tool
-            const tool = quickSelectionToolRef.current;
-            tool.edgeTolerance = magicWandTolerance;
-            mask = tool.paintSelection(imageData, startX, startY, currentMask);
-            
-            // Calculate bounds from mask
-            let minX = width, maxX = 0, minY = height, maxY = 0;
-            let found = false;
-            for (let i = 0; i < mask.length; i++) {
-              if (mask[i] > 0) {
-                const x = i % width, y = Math.floor(i / width);
-                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-                found = true;
+              // Quick Selection Tool
+              const tool = quickSelectionToolRef.current;
+              tool.edgeTolerance = magicWandTolerance;
+              mask = tool.paintSelection(imageData, startX, startY, currentMask, width, height);
+              
+              // Calculate bounds from mask
+              if (mask) {
+                let minX = width, maxX = 0, minY = height, maxY = 0;
+                let found = false;
+                for (let i = 0; i < mask.length; i++) {
+                  if (mask[i] > 0) {
+                    const x = i % width, y = Math.floor(i / width);
+                    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                    found = true;
+                  }
+                }
+                bounds = found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
               }
             }
-            bounds = found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
-          }
 
               if (mask) {
                 // Create visualization canvas for selectionOverlay
