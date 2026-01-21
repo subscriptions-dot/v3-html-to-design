@@ -431,6 +431,17 @@ export default function CanvasStage({ stageRef }) {
   // Selection Overlay State (Pixel Mask for Magic Wand)
   const [selectionOverlay, setSelectionOverlay] = useState(null); // Canvas element
 
+  // Clear overlay when selection is cleared in store
+  useEffect(() => {
+    const unsub = useEditorStore.subscribe(
+      (state) => state.selectionMask,
+      (mask) => {
+        if (!mask) setSelectionOverlay(null);
+      }
+    );
+    return unsub;
+  }, []);
+
   const selectedNode = useMemo(
     () =>
       selectedIds.length === 1
@@ -682,30 +693,40 @@ export default function CanvasStage({ stageRef }) {
         }
       }
 
-      // Duplicate (Cmd+D)
-      if (isCtrlOrCmd && e.key === "d" && !isTyping && selectedIds.length > 0) {
+      // Duplicate (Cmd+D) or Deselect (Ctrl+D)
+      if (isCtrlOrCmd && e.key === "d" && !isTyping) {
         e.preventDefault();
-        const { addNodes, setSelected } = useEditorStore.getState();
-        // const { nanoid } = require('nanoid'); // Removed invalid require
-        const duplicates = selectedIds
-          .map((id) => {
-            const node = nodes.find((n) => n.id === id);
-            if (!node) return null;
-            const newId = nanoid();
-            return {
-              ...JSON.parse(JSON.stringify(node)),
-              id: newId,
-              x: node.x + 15,
-              y: node.y + 15,
-              name: node.name + " copy",
-            };
-          })
-          .filter(Boolean);
+        
+        // If there's a selection mask, clear it first (Deselect)
+        const { selectionMask, clearSelection } = useEditorStore.getState();
+        if (selectionMask || selectionOverlay) {
+          clearSelection();
+          setSelectionOverlay(null);
+          return;
+        }
 
-        if (duplicates.length > 0) {
-          addNodes(duplicates);
-          setSelected(duplicates[0].id);
-          pushHistory();
+        if (selectedIds.length > 0) {
+          const { addNodes, setSelected } = useEditorStore.getState();
+          const duplicates = selectedIds
+            .map((id) => {
+              const node = nodes.find((n) => n.id === id);
+              if (!node) return null;
+              const newId = nanoid();
+              return {
+                ...JSON.parse(JSON.stringify(node)),
+                id: newId,
+                x: node.x + 15,
+                y: node.y + 15,
+                name: node.name + " copy",
+              };
+            })
+            .filter(Boolean);
+
+          if (duplicates.length > 0) {
+            addNodes(duplicates);
+            setSelected(duplicates[0].id);
+            pushHistory();
+          }
         }
         return;
       }
@@ -1097,61 +1118,80 @@ export default function CanvasStage({ stageRef }) {
           let mask;
           let bounds;
 
-          if (activeTool === "magic-wand") {
-            const tool = magicWandToolRef.current;
-            // The tool returns an ImageData for visualization, but we need the Uint8Array mask
-            // Let's modify the tool or extract mask from it
-            // Actually, I'll just use the tool's internal logic or call its method
-            
-            // Re-implementing correctly with coordinate awareness
-            const width = page.width;
-            const height = page.height;
-            const data = imageData.data;
-            const selectionMask = new Uint8Array(width * height);
-            
-            const startIdx = (startY * width + startX) * 4;
-            const targetR = data[startIdx], targetG = data[startIdx + 1], targetB = data[startIdx + 2], targetA = data[startIdx + 3];
-            
-            const stack = [[startX, startY]];
-            const visited = new Set();
-            let minX = startX, maxX = startX, minY = startY, maxY = startY;
-            let count = 0;
+            if (activeTool === "magic-wand") {
+              const tool = magicWandToolRef.current;
+              const { width, height, data } = imageData;
+              
+              // Get start color from image data
+              const startIdx = (startY * width + startX) * 4;
+              const targetR = data[startIdx];
+              const targetG = data[startIdx + 1];
+              const targetB = data[startIdx + 2];
+              const targetA = data[startIdx + 3];
 
-            if (magicWandContiguous) {
-              while (stack.length > 0) {
-                const [x, y] = stack.pop();
-                const key = y * width + x;
-                if (x < 0 || x >= width || y < 0 || y >= height || visited.has(key)) continue;
-                visited.add(key);
+              // Use tool's createSelection method logic
+              const selectionMask = new Uint8Array(width * height);
 
-                const idx = key * 4;
-                const diff = Math.abs(data[idx] - targetR) + Math.abs(data[idx+1] - targetG) + Math.abs(data[idx+2] - targetB);
-                
-                if (diff <= magicWandTolerance * 3) {
-                  selectionMask[key] = 255;
-                  count++;
-                  minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-                  minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-                  stack.push([x+1, y], [x-1, y], [x, y+1], [x, y-1]);
+              
+              if (magicWandContiguous) {
+                // Flood fill algorithm
+                const stack = [[startX, startY]];
+                const visited = new Set();
+                let minX = startX, maxX = startX, minY = startY, maxY = startY;
+
+                while (stack.length > 0) {
+                  const [x, y] = stack.pop();
+                  const key = y * width + x;
+                  if (x < 0 || x >= width || y < 0 || y >= height || visited.has(key)) continue;
+                  visited.add(key);
+
+                  const idx = key * 4;
+                  const dr = data[idx] - targetR;
+                  const dg = data[idx + 1] - targetG;
+                  const db = data[idx + 2] - targetB;
+                  const da = data[idx + 3] - targetA;
+                  
+                  // Use Euclidean distance
+                  const distance = Math.sqrt(dr * dr + dg * dg + db * db + da * da);
+                  // Normalize tolerance (0-255 -> 0-441)
+                  const maxDistance = magicWandTolerance * Math.sqrt(4);
+
+                  if (distance <= maxDistance) {
+                    selectionMask[key] = 255;
+                    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                    stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+                  }
                 }
+                mask = selectionMask;
+                bounds = { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+              } else {
+                // Select similar pixels globally
+                let minX = width, maxX = 0, minY = height, maxY = 0;
+                let found = false;
+                const maxDistance = magicWandTolerance * Math.sqrt(4);
+
+                for (let i = 0; i < width * height; i++) {
+                  const idx = i * 4;
+                  const dr = data[idx] - targetR;
+                  const dg = data[idx + 1] - targetG;
+                  const db = data[idx + 2] - targetB;
+                  const da = data[idx + 3] - targetA;
+                  
+                  const distance = Math.sqrt(dr * dr + dg * dg + db * db + da * da);
+                  if (distance <= maxDistance) {
+                    selectionMask[i] = 255;
+                    const x = i % width, y = Math.floor(i / width);
+                    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                    found = true;
+                  }
+                }
+                mask = selectionMask;
+                bounds = found ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
               }
             } else {
-              for (let i = 0; i < width * height; i++) {
-                const idx = i * 4;
-                const diff = Math.abs(data[idx] - targetR) + Math.abs(data[idx+1] - targetG) + Math.abs(data[idx+2] - targetB);
-                if (diff <= magicWandTolerance * 3) {
-                  selectionMask[i] = 255;
-                  count++;
-                  const x = i % width, y = Math.floor(i / width);
-                  minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-                  minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-                }
-              }
-            }
-            
-            mask = selectionMask;
-            bounds = { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
-          } else {
+
             // Quick Selection Tool
             const tool = quickSelectionToolRef.current;
             tool.edgeTolerance = magicWandTolerance;
