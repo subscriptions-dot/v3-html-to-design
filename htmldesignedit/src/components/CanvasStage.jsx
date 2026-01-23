@@ -1504,13 +1504,14 @@ export default function CanvasStage({ stageRef }) {
         .filter((n) => n.visible && !n.locked)
         .reverse();
 
-      // Call Move Tool's handleMouseDown for auto-selection
-      const result = moveTool.handleMouseDown(
-        ptr.x,
-        ptr.y,
-        visibleLayers,
-        selectedIds,
-        (layerId, isMultiSelect) => {
+        // Call Move Tool's handleMouseDown for auto-selection
+        const result = moveTool.handleMouseDown(
+          ptr.x,
+          ptr.y,
+          visibleLayers,
+          nodes,
+          selectedIds,
+          (layerId, isMultiSelect) => {
           if (isMultiSelect && layerId) {
             toggleSelection(layerId, true);
           } else if (layerId) {
@@ -3548,10 +3549,10 @@ export default function CanvasStage({ stageRef }) {
                 }
             }
 
-            const screenX =
-              absX * viewState.scale + viewState.x + RULER_THICKNESS;
-            const screenY =
-              absY * viewState.scale + viewState.y + RULER_THICKNESS;
+              const screenX =
+                absX * viewState.scale + viewState.x;
+              const screenY =
+                absY * viewState.scale + viewState.y;
             const fontSize = (editingNode.fontSize || 16) * viewState.scale;
             const scaledWidth = (editingNode.width || 200) * viewState.scale;
 

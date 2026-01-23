@@ -43,13 +43,14 @@ export class MoveTool {
    * Handle mouse down - auto-select layer under cursor (Photoshop behavior)
    * @param {number} x - Mouse X in canvas coordinates
    * @param {number} y - Mouse Y in canvas coordinates
-   * @param {Array} layers - All layers (top to bottom)
+   * @param {Array} layers - Layers to check for hit (top to bottom)
+   * @param {Array} allNodes - All nodes in the store (for parent coordinate calculation)
    * @param {Array} selectedIds - Currently selected layer IDs
    * @param {Function} selectLayer - Callback to select layer
    * @param {boolean} shiftKey - Is Shift key pressed (for multi-select)
    * @returns {Object} - { shouldSelect: boolean, layerId: string|null, isMultiSelect: boolean }
    */
-  handleMouseDown(x, y, layers, selectedIds, selectLayer, shiftKey = false) {
+  handleMouseDown(x, y, layers, allNodes, selectedIds, selectLayer, shiftKey = false) {
     this.isDragging = false;
     this.dragStartX = x;
     this.dragStartY = y;
@@ -58,10 +59,11 @@ export class MoveTool {
     if (this.autoSelect) {
       // Find topmost layer or group under cursor
       const hitTarget = this.autoSelectMode === 'group' 
-        ? this.findGroupAtPoint(x, y, layers)
-        : this.findLayerAtPoint(x, y, layers);
+        ? this.findGroupAtPoint(x, y, layers, allNodes)
+        : this.findLayerAtPoint(x, y, layers, allNodes);
 
       if (hitTarget) {
+// ... existing logic ...
         // Check if clicked layer/group is already selected
         const isAlreadySelected = selectedIds.includes(hitTarget.id);
 
@@ -96,18 +98,19 @@ export class MoveTool {
    * Handle mouse move for hover preview (show which layer will be selected)
    * @param {number} x - Mouse X
    * @param {number} y - Mouse Y  
-   * @param {Array} layers - All layers
+   * @param {Array} layers - Layers to check (top-level visible)
+   * @param {Array} allNodes - All nodes (for coordinate calculation)
    * @returns {string|null} - Hovered layer ID
    */
-  handleMouseHover(x, y, layers) {
+  handleMouseHover(x, y, layers, allNodes) {
     if (!this.autoSelect || this.isDragging) {
       this.hoveredLayerId = null;
       return null;
     }
 
     const hitTarget = this.autoSelectMode === 'group'
-      ? this.findGroupAtPoint(x, y, layers)
-      : this.findLayerAtPoint(x, y, layers);
+      ? this.findGroupAtPoint(x, y, layers, allNodes)
+      : this.findLayerAtPoint(x, y, layers, allNodes);
 
     this.hoveredLayerId = hitTarget ? hitTarget.id : null;
     return this.hoveredLayerId;
@@ -188,12 +191,17 @@ export class MoveTool {
    * Find topmost layer at point
    * @param {number} x - Point X
    * @param {number} y - Point Y
-   * @param {Array} layers - All layers (should be in render order, top to bottom)
+   * @param {Array} layers - All nodes (flat array)
    * @returns {Object|null} - Layer object or null
    */
   findLayerAtPoint(x, y, layers) {
-    // Iterate from top to bottom (last element in nodes array is topmost in standard Konva/React)
-    // CanvasStage.jsx passes visibleLayers which are already reversed to be top-to-bottom.
+    // Standard Photoshop behavior: Iterate from top-most layer to bottom-most.
+    // In our nodes array, higher index = higher layer.
+    // However, if the caller already reversed it (top-to-bottom), we iterate normally.
+    
+    // We need to handle nested groups. The most reliable way is to check 
+    // every node's global hit area, from top to bottom.
+    
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
 
@@ -202,15 +210,15 @@ export class MoveTool {
         continue;
       }
 
-      // If it's a group, we need to check its children first (top-to-bottom)
-      if (layer.type === 'group') {
-        // We need all nodes to find children. Since we only have 'layers' (top-level visible nodes),
-        // we might need to passed the full flat nodes array or the tool needs to handle it.
-        // For now, let's assume 'layers' is a flat list of all visible nodes or handled by caller.
+      // Skip groups themselves if we are in 'layer' select mode, 
+      // but we still want to hit their children. 
+      // Actually, findLayerAtPoint should return the actual leaf layer.
+      if (layer.type === 'group' && this.autoSelectMode === 'layer') {
+        continue;
       }
 
-      // Check if point is inside layer bounds
-      if (this.isPointInLayer(x, y, layer)) {
+      // Check if point is inside layer bounds (accounting for parent offsets)
+      if (this.isPointInLayer(x, y, layer, layers)) {
         return layer;
       }
     }
@@ -223,90 +231,91 @@ export class MoveTool {
    * @param {number} x - Point X
    * @param {number} y - Point Y
    * @param {Object} layer - Layer object
+   * @param {Array} allNodes - For parent offset calculation
    * @returns {boolean}
    */
-  isPointInLayer(x, y, layer) {
-    const layerX = layer.x || 0;
-    const layerY = layer.y || 0;
+  isPointInLayer(x, y, layer, allNodes = []) {
+    // Calculate global position by traversing parents
+    let globalX = layer.x || 0;
+    let globalY = layer.y || 0;
     
+    let current = layer;
+    while (current.parentId && allNodes.length > 0) {
+      const parent = allNodes.find(n => n.id === current.parentId);
+      if (parent) {
+        globalX += (parent.x || 0);
+        globalY += (parent.y || 0);
+        current = parent;
+      } else {
+        break;
+      }
+    }
+
     // Handle different shape types based on their properties
     let layerWidth, layerHeight;
     
     // Circle, Polygon, Star - use radius-based hit detection
     if (layer.type === 'circle' || layer.type === 'polygon') {
       const radius = layer.radius || 0;
-      const dx = x - layerX;
-      const dy = y - layerY;
+      const dx = x - globalX;
+      const dy = y - globalY;
       return (dx * dx + dy * dy) <= (radius * radius);
     }
     
     if (layer.type === 'star') {
-      // Star uses outerRadius for hit detection
       const radius = layer.outerRadius || layer.radius || 0;
-      const dx = x - layerX;
-      const dy = y - layerY;
+      const dx = x - globalX;
+      const dy = y - globalY;
       return (dx * dx + dy * dy) <= (radius * radius);
     }
     
-    // Line and Arrow - check if point is near any line segment
+    // Line and Arrow
     if (layer.type === 'line' || layer.type === 'arrow') {
       if (!layer.points || layer.points.length < 4) return false;
-      
-      const threshold = (layer.strokeWidth || 2) + 5; // Add some tolerance
+      const threshold = (layer.strokeWidth || 2) + 5;
       const points = layer.points;
       
-      // Check each line segment
       for (let i = 0; i < points.length - 2; i += 2) {
-        const x1 = points[i];
-        const y1 = points[i + 1];
-        const x2 = points[i + 2];
-        const y2 = points[i + 3];
+        // Line points are usually relative to x,y or absolute?
+        // In our editor, line/brush points are absolute or relative?
+        // If relative to x,y:
+        const x1 = points[i] + globalX;
+        const y1 = points[i + 1] + globalY;
+        const x2 = points[i + 2] + globalX;
+        const y2 = points[i + 3] + globalY;
         
-        // Calculate distance from point to line segment
         const distToSegment = this.pointToSegmentDistance(x, y, x1, y1, x2, y2);
-        if (distToSegment <= threshold) {
-          return true;
-        }
+        if (distToSegment <= threshold) return true;
       }
       return false;
     }
     
-    // Rectangle (w/h), Text/Image (width/height) - use bounding box
+    // Rectangle, Text, Image
     layerWidth = layer.width || layer.w || 0;
     layerHeight = layer.height || layer.h || 0;
     
-    // For text nodes, if height is missing, estimate it from fontSize
     if (layer.type === 'text' && !layerHeight) {
       layerHeight = (layer.fontSize || 16) * (layer.lineHeight || 1.2);
     }
 
-    // Handle rotation if present
+    // Handle rotation
     if (layer.rotation && layer.rotation !== 0) {
-      // Transform point to layer's local space
-      const centerX = layerX + layerWidth / 2;
-      const centerY = layerY + layerHeight / 2;
-      
+      const centerX = globalX + layerWidth / 2;
+      const centerY = globalY + layerHeight / 2;
       const dx = x - centerX;
       const dy = y - centerY;
-      
       const angle = -layer.rotation * Math.PI / 180;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      
       const localX = dx * cos - dy * sin + centerX;
       const localY = dx * sin + dy * cos + centerY;
       
-      return localX >= layerX && localX <= layerX + layerWidth &&
-             localY >= layerY && localY <= layerY + layerHeight;
+      return localX >= globalX && localX <= globalX + layerWidth &&
+             localY >= globalY && localY <= globalY + layerHeight;
     }
 
-    // Simple AABB check for rectangles, text, and images
-    const hit = x >= layerX && x <= layerX + layerWidth &&
-               y >= layerY && y <= layerY + layerHeight;
-               
-    // If it's a group and no direct hit on bounds, we could check children,
-    // but visibleLayers usually contains children anyway.
-    return hit;
+    return x >= globalX && x <= globalX + layerWidth &&
+           y >= globalY && y <= globalY + layerHeight;
   }
 
   /**
@@ -340,18 +349,19 @@ export class MoveTool {
    * Find topmost group at point
    * @param {number} x - Point X
    * @param {number} y - Point Y
-   * @param {Array} layers - All layers
+   * @param {Array} layers - Layers to check for hit
+   * @param {Array} allNodes - All nodes (for coordinate calculation)
    * @returns {Object|null} - Group object or null
    */
-  findGroupAtPoint(x, y, layers) {
+  findGroupAtPoint(x, y, layers, allNodes) {
     // First find the layer at this point
-    const layer = this.findLayerAtPoint(x, y, layers);
+    const layer = this.findLayerAtPoint(x, y, layers, allNodes);
     
     if (!layer) return null;
 
     // If layer has a parent group, return the group
     if (layer.parentId) {
-      const group = layers.find(l => l.id === layer.parentId && l.type === 'group');
+      const group = allNodes.find(l => l.id === layer.parentId && l.type === 'group');
       if (group) return group;
     }
 

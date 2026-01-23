@@ -114,24 +114,31 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
         return props;
     };
 
-    const traverse = (layer, parentId = null) => {
+    const traverse = (layer, parentId = null, parentGlobalX = 0, parentGlobalY = 0) => {
         // REMOVED: if (layer.hidden) return; 
         // We now import hidden layers but set visible: false
         
+        // Calculate relative position
+        // Photoshop's layer.left/top are global coordinates
+        // For children of a group, we need to subtract parent's global position
+        const globalX = layer.left || 0;
+        const globalY = layer.top || 0;
+        const relativeX = globalX - parentGlobalX;
+        const relativeY = globalY - parentGlobalY;
+
         // If layer has children, it's a group
         if (layer.children && layer.children.length > 0) {
-            // Create a proper group node for ALL groups
-            // We removed the regex check because some users want "Layer 1" groups to stay groups
             const groupId = nanoid();
             const groupNode = {
                 id: groupId,
                 type: "group",
                 name: layer.name || "Group",
-                x: offsetX + (layer.left || 0),
-                y: offsetY + (layer.top || 0),
+                // First level groups are relative to offsetX/Y, nested groups are relative to parent
+                x: parentId ? relativeX : offsetX + globalX,
+                y: parentId ? relativeY : offsetY + globalY,
                 opacity: layer.opacity != null ? layer.opacity : 1,
                 rotation: 0,
-                visible: !layer.hidden, // Preserve visibility from PSD
+                visible: !layer.hidden,
                 globalCompositeOperation: mapBlendMode(layer.blendMode),
                 locked: false,
                 zIndex: globalZIndex++,
@@ -145,18 +152,19 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
             nodes.push(groupNode);
             
             // Process children with this group as parent
-            // PSD layers are top-to-bottom, we need bottom-to-top
-            [...layer.children].reverse().forEach(child => traverse(child, groupId));
+            // Important: Use parent's global coordinates for children's relative calc
+            [...layer.children].reverse().forEach(child => traverse(child, groupId, globalX, globalY));
             return;
         }
 
         // Text Layer Handling - Try multiple sources for text data
         let textExtracted = false;
         
-        // Try layer.text.text first (standard text layer)
-        if (layer.text && layer.text.text) {
+        // Robust text detection - check for layer.text object presence
+        if (layer.text) {
             try {
                 const textData = layer.text;
+                const textContent = textData.text ? textData.text.replace(/\r/g, '\n') : "";
                 
                 // Extract font/size/color from various possible locations
                 let fontSize = 24;
@@ -202,9 +210,9 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                     id: nanoid(),
                     type: "text",
                     name: layer.name || "Text",
-                    text: textData.text.replace(/\r/g, '\n'),
-                    x: offsetX + (layer.left || 0),
-                    y: offsetY + (layer.top || 0),
+                    text: textContent,
+                    x: parentId ? relativeX : offsetX + globalX,
+                    y: parentId ? relativeY : offsetY + globalY,
                     w: layer.right - layer.left || 200,
                     h: layer.bottom - layer.top || 50,
                     width: layer.right - layer.left || 200,
@@ -259,8 +267,8 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                 id: nanoid(),
                 type: "image",
                 name: layer.name || "Layer",
-                x: offsetX + (layer.left || 0),
-                y: offsetY + (layer.top || 0),
+                x: parentId ? relativeX : offsetX + globalX,
+                y: parentId ? relativeY : offsetY + globalY,
                 w: w,
                 h: h,
                 width: w,

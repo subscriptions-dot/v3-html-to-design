@@ -65,13 +65,13 @@ export class ToolManager {
 
     const { x, y, layers, selectedIds, shiftKey } = canvasState;
 
-    // Route to appropriate tool handler
-    switch (this.currentTool) {
-      case 'select':
-        return tool.handleMouseDown(x, y, layers, selectedIds, 
-          (layerId, multiSelect) => this.selectLayer(layerId, multiSelect, canvasState),
-          shiftKey
-        );
+      // Route to appropriate tool handler
+      switch (this.currentTool) {
+        case 'select':
+          return tool.handleMouseDown(x, y, layers, canvasState.allNodes || layers, selectedIds, 
+            (layerId, multiSelect) => this.selectLayer(layerId, multiSelect, canvasState),
+            shiftKey
+          );
 
       case 'magic-wand':
       case 'quick-select':
