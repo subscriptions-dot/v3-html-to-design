@@ -192,8 +192,8 @@ export class MoveTool {
    * @returns {Object|null} - Layer object or null
    */
   findLayerAtPoint(x, y, layers) {
-    // Iterate from top to bottom (reverse order if layers are bottom-to-top)
-    for (let i = layers.length - 1; i >= 0; i--) {
+    // Iterate from top to bottom (layers should be in top-to-bottom order already)
+    for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
 
       // Skip invisible or locked layers
@@ -383,8 +383,11 @@ export class MoveTool {
       }
 
       // Snap to right edge
-      if (Math.abs(x + layer.width - canvasWidth) < this.snapDistance) {
-        snappedX = canvasWidth - layer.width;
+      const lWidth = layer.w || layer.width || 0;
+      const lHeight = layer.h || layer.height || 0;
+      
+      if (Math.abs(x + lWidth - canvasWidth) < this.snapDistance) {
+        snappedX = canvasWidth - lWidth;
       }
 
       // Snap to top edge
@@ -393,17 +396,17 @@ export class MoveTool {
       }
 
       // Snap to bottom edge
-      if (Math.abs(y + layer.height - canvasHeight) < this.snapDistance) {
-        snappedY = canvasHeight - layer.height;
+      if (Math.abs(y + lHeight - canvasHeight) < this.snapDistance) {
+        snappedY = canvasHeight - lHeight;
       }
 
       // Snap to center
-      if (Math.abs(x + layer.width / 2 - canvasWidth / 2) < this.snapDistance) {
-        snappedX = canvasWidth / 2 - layer.width / 2;
+      if (Math.abs(x + lWidth / 2 - canvasWidth / 2) < this.snapDistance) {
+        snappedX = canvasWidth / 2 - lWidth / 2;
       }
 
-      if (Math.abs(y + layer.height / 2 - canvasHeight / 2) < this.snapDistance) {
-        snappedY = canvasHeight / 2 - layer.height / 2;
+      if (Math.abs(y + lHeight / 2 - canvasHeight / 2) < this.snapDistance) {
+        snappedY = canvasHeight / 2 - lHeight / 2;
       }
     }
 

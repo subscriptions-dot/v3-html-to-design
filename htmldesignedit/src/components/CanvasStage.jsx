@@ -229,8 +229,8 @@ function ImgNode({
       <KonvaImage
         ref={imageRef}
         image={img}
-        width={n.w}
-        height={n.h}
+        width={n.w || n.width}
+        height={n.h || n.height}
         filters={filters}
         {...filterConfig}
         {...imageProps}
@@ -240,8 +240,8 @@ function ImgNode({
         <Rect
           x={0}
           y={0}
-          width={n.w}
-          height={n.h}
+          width={n.w || n.width}
+          height={n.h || n.height}
           fill={n.colorTint}
           opacity={n.tintOpacity ?? 0.5}
           listening={false}
