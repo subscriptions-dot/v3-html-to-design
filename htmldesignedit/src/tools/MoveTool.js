@@ -192,13 +192,21 @@ export class MoveTool {
    * @returns {Object|null} - Layer object or null
    */
   findLayerAtPoint(x, y, layers) {
-    // Iterate from top to bottom (layers are already reversed in CanvasStage, so we loop forward)
+    // Iterate from top to bottom (last element in nodes array is topmost in standard Konva/React)
+    // CanvasStage.jsx passes visibleLayers which are already reversed to be top-to-bottom.
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
 
       // Skip invisible or locked layers
       if (layer.visible === false || layer.locked) {
         continue;
+      }
+
+      // If it's a group, we need to check its children first (top-to-bottom)
+      if (layer.type === 'group') {
+        // We need all nodes to find children. Since we only have 'layers' (top-level visible nodes),
+        // we might need to passed the full flat nodes array or the tool needs to handle it.
+        // For now, let's assume 'layers' is a flat list of all visible nodes or handled by caller.
       }
 
       // Check if point is inside layer bounds

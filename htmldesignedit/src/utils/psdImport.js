@@ -203,6 +203,8 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                     text: textData.text.replace(/\r/g, '\n'),
                     x: offsetX + (layer.left || 0),
                     y: offsetY + (layer.top || 0),
+                    w: layer.right - layer.left || 200,
+                    h: layer.bottom - layer.top || 50,
                     width: layer.right - layer.left || 200,
                     height: layer.bottom - layer.top || 50,
                     fontSize: fontSize,
@@ -281,10 +283,10 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
     };
     
     if (psd.children && psd.children.length > 0) {
-        // PSD layers are typically processed bottom-to-top for proper z-indexing in our store
-        // Removing .reverse() because many modern PSDs/libraries already provide them in a usable order
-        // and user reports background is appearing on top.
-        psd.children.forEach(child => traverse(child, null));
+        // PSD layers are stored top-to-bottom in the children array.
+        // Our editor stores nodes bottom-to-top (first element is bottom-most).
+        // So we reverse the children array before processing.
+        [...psd.children].reverse().forEach(child => traverse(child, null));
     } else if (psd.canvas) {
          // Single layer or flat file
          nodes.push({
