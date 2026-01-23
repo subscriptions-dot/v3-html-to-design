@@ -18,7 +18,10 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
     // Use skipCompositeImageData to force parsing of individual layers
     const psd = readPsd(arrayBuffer, { 
       useImageData: true,
-      skipCompositeImageData: true  // This ensures we get layers, not flattened image
+      skipCompositeImageData: true, // This ensures we get layers, not flattened image
+      readThumbnail: true,
+      readResourceBlocks: true,
+      logMissingFeatures: true
     });
     
     console.log("✅ PSD parsed:", { 
@@ -200,6 +203,8 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                     text: textData.text.replace(/\r/g, '\n'),
                     x: offsetX + (layer.left || 0),
                     y: offsetY + (layer.top || 0),
+                    width: layer.right - layer.left || 200,
+                    height: layer.bottom - layer.top || 50,
                     fontSize: fontSize,
                     fill: fillColor,
                     fontFamily: fontFamily,
@@ -254,6 +259,8 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                 y: offsetY + (layer.top || 0),
                 w: w,
                 h: h,
+                width: w,
+                height: h,
                 src,
                 opacity: layer.opacity != null ? layer.opacity : 1,
                 rotation: 0,
@@ -274,11 +281,10 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
     };
     
     if (psd.children && psd.children.length > 0) {
-        // FIX: Don't pass 'traverse' directly to forEach, or index will be passed as parentId!
-        // Process in REVERSE order so background layer ends up at bottom (first in array)
-        // PSD stores layers top-to-bottom, we need them bottom-to-top for our layer panel
-        const reversedChildren = [...psd.children].reverse();
-        reversedChildren.forEach(child => traverse(child, null));
+        // PSD layers are typically processed bottom-to-top for proper z-indexing in our store
+        // Removing .reverse() because many modern PSDs/libraries already provide them in a usable order
+        // and user reports background is appearing on top.
+        psd.children.forEach(child => traverse(child, null));
     } else if (psd.canvas) {
          // Single layer or flat file
          nodes.push({
@@ -289,6 +295,8 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
             y: offsetY, 
             w: psd.width, 
             h: psd.height,
+            width: psd.width,
+            height: psd.height,
             src: psd.canvas.toDataURL(), 
             opacity: 1, 
             rotation: 0, 

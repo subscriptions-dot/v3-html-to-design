@@ -192,7 +192,7 @@ export class MoveTool {
    * @returns {Object|null} - Layer object or null
    */
   findLayerAtPoint(x, y, layers) {
-    // Iterate from top to bottom (layers should be in top-to-bottom order already)
+    // Iterate from top to bottom (layers are already reversed in CanvasStage, so we loop forward)
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
 
