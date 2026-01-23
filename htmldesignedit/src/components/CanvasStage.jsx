@@ -1638,25 +1638,25 @@ export default function CanvasStage({ stageRef }) {
     // 3. Move Tool / Select Tool - Drag selected layers
     if (activeTool === "select" || activeTool === "move") {
       const moveTool = moveToolRef.current;
-      const selectedLayers = nodes.filter((n) => selectedIds.includes(n.id));
+      const { selectedIds: latestSelectedIds, updateMultipleNodes } = useEditorStore.getState();
+      const selectedLayers = nodes.filter((n) => latestSelectedIds.includes(n.id));
 
       // Photopea behavior: Only drag if user clicked ON a selected layer
       const canDrag =
         dragInitiatedOnLayer.current &&
-        selectedIds.includes(dragInitiatedOnLayer.current);
+        latestSelectedIds.includes(dragInitiatedOnLayer.current);
 
-        if (selectedLayers.length > 0 && isMouseDown && canDrag) {
-          const { updateMultipleNodes } = useEditorStore.getState();
-          const updatesMap = {};
+          if (selectedLayers.length > 0 && isMouseDown && canDrag) {
+            const updatesMap = {};
 
-          const moved = moveTool.handleMouseMove(
-            ptr.x,
-            ptr.y,
-            selectedLayers,
-            (layerId, updates) => {
-              updatesMap[layerId] = updates;
-            },
-          );
+            const moved = moveTool.handleMouseMove(
+              ptr.x,
+              ptr.y,
+              selectedLayers,
+              (layerId, updates) => {
+                updatesMap[layerId] = updates;
+              },
+            );
 
           if (Object.keys(updatesMap).length > 0) {
             updateMultipleNodes(updatesMap);
@@ -3533,10 +3533,25 @@ export default function CanvasStage({ stageRef }) {
             const editingNode = nodes.find((n) => n.id === editingTextId);
             if (!editingNode) return null;
 
+            // Calculate absolute position by traversing parents
+            let absX = editingNode.x || 0;
+            let absY = editingNode.y || 0;
+            let curr = editingNode;
+            while (curr && curr.parentId) {
+                const parent = nodes.find(n => n.id === curr.parentId);
+                if (parent) {
+                    absX += (parent.x || 0);
+                    absY += (parent.y || 0);
+                    curr = parent;
+                } else {
+                    break;
+                }
+            }
+
             const screenX =
-              editingNode.x * viewState.scale + viewState.x + RULER_THICKNESS;
+              absX * viewState.scale + viewState.x + RULER_THICKNESS;
             const screenY =
-              editingNode.y * viewState.scale + viewState.y + RULER_THICKNESS;
+              absY * viewState.scale + viewState.y + RULER_THICKNESS;
             const fontSize = (editingNode.fontSize || 16) * viewState.scale;
             const scaledWidth = (editingNode.width || 200) * viewState.scale;
 

@@ -21,7 +21,8 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
       skipCompositeImageData: true, // This ensures we get layers, not flattened image
       readThumbnail: true,
       readResourceBlocks: true,
-      logMissingFeatures: true
+      logMissingFeatures: true,
+      readEngineData: true
     });
     
     console.log("✅ PSD parsed:", { 
@@ -144,7 +145,8 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
             nodes.push(groupNode);
             
             // Process children with this group as parent
-            layer.children.forEach(child => traverse(child, groupId));
+            // PSD layers are top-to-bottom, we need bottom-to-top
+            [...layer.children].reverse().forEach(child => traverse(child, groupId));
             return;
         }
 

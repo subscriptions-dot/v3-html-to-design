@@ -301,8 +301,12 @@ export class MoveTool {
     }
 
     // Simple AABB check for rectangles, text, and images
-    return x >= layerX && x <= layerX + layerWidth &&
-           y >= layerY && y <= layerY + layerHeight;
+    const hit = x >= layerX && x <= layerX + layerWidth &&
+               y >= layerY && y <= layerY + layerHeight;
+               
+    // If it's a group and no direct hit on bounds, we could check children,
+    // but visibleLayers usually contains children anyway.
+    return hit;
   }
 
   /**
