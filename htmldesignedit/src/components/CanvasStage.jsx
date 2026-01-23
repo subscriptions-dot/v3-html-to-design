@@ -217,10 +217,10 @@ function ImgNode({
       id={`node-${n.id}`}
       x={n.x}
       y={n.y}
-      rotation={n.rotation || 0}
-      opacity={n.opacity ?? 1}
-      draggable={isDraggable}
-      onClick={onSelect}
+        rotation={n.rotation || 0}
+        opacity={n.opacity ?? 1}
+        draggable={false}
+        onClick={onSelect}
       onTap={onSelect}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
@@ -331,10 +331,10 @@ function GenericShapeNode({
       id={`node-${n.id}`}
       x={n.x}
       y={n.y}
-      rotation={n.rotation || 0}
-      opacity={n.opacity ?? 1}
-      draggable={isDraggable}
-      onClick={onSelect}
+        rotation={n.rotation || 0}
+        opacity={n.opacity ?? 1}
+        draggable={false}
+        onClick={onSelect}
       onTap={onSelect}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
@@ -404,12 +404,22 @@ export default function CanvasStage({ stageRef }) {
     clearSelection,
     addNodes,
     updateMultipleNodes,
+    autoSelect,
+    autoSelectMode,
   } = useEditorStore();
   const trRef = useRef(null);
   const [selectionOverlay, setSelectionOverlay] = useState(null);
   const [marchingAntsOffset, setMarchingAntsOffset] = useState(0);
   // Tool instances (following PhotoDemon's pattern)
   const moveToolRef = useRef(new MoveTool());
+
+  // Sync Move Tool settings from store
+  useEffect(() => {
+    const moveTool = moveToolRef.current;
+    moveTool.setAutoSelect(autoSelect);
+    moveTool.setAutoSelectMode(autoSelectMode);
+  }, [autoSelect, autoSelectMode]);
+
   const textToolRef = useRef(new TextTool());
   const eyedropperToolRef = useRef(new EyedropperTool());
   const paintBucketToolRef = useRef(new PaintBucketTool());
@@ -2772,20 +2782,20 @@ export default function CanvasStage({ stageRef }) {
                     (child) => child.parentId === n.id,
                   );
                   const isGroupDraggable = !isSpacePressed && !n.locked;
-                  return (
-                    <Group
-                      key={n.id}
-                      id={`node-${n.id}`}
-                      x={n.x}
-                      y={n.y}
-                      rotation={n.rotation || 0}
-                      opacity={n.opacity ?? 1}
-                      draggable={isGroupDraggable}
-                      onClick={(e) => selectIfAllowed(n, e)}
-                      onTap={(e) => selectIfAllowed(n, e)}
-                      onDragEnd={(e) => onDragEnd(n.id, e)}
-                      onTransformEnd={(e) => onTransformEnd(n.id, e, "group")}
-                    >
+                    return (
+                      <Group
+                        key={n.id}
+                        id={`node-${n.id}`}
+                        x={n.x}
+                        y={n.y}
+                        rotation={n.rotation || 0}
+                        opacity={n.opacity ?? 1}
+                        draggable={false}
+                        onClick={(e) => selectIfAllowed(n, e)}
+                        onTap={(e) => selectIfAllowed(n, e)}
+                        onDragEnd={(e) => onDragEnd(n.id, e)}
+                        onTransformEnd={(e) => onTransformEnd(n.id, e, "group")}
+                      >
                       {groupChildren.map((child) => renderNode(child))}
                     </Group>
                   );

@@ -266,6 +266,11 @@ export class MoveTool {
     // Rectangle (w/h), Text/Image (width/height) - use bounding box
     layerWidth = layer.width || layer.w || 0;
     layerHeight = layer.height || layer.h || 0;
+    
+    // For text nodes, if height is missing, estimate it from fontSize
+    if (layer.type === 'text' && !layerHeight) {
+      layerHeight = (layer.fontSize || 16) * (layer.lineHeight || 1.2);
+    }
 
     // Handle rotation if present
     if (layer.rotation && layer.rotation !== 0) {

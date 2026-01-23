@@ -45,9 +45,15 @@ export const useEditorStore = create((set, get) => ({
   
   // Background Color (for tools)
   backgroundColor: '#ffffff',
-  setBackgroundColor: (color) => set({ backgroundColor: color }),
-
-  // Theme (dark/light mode)
+    setBackgroundColor: (color) => set({ backgroundColor: color }),
+  
+    // Move Tool Options
+    autoSelect: true,
+    setAutoSelect: (val) => set({ autoSelect: val }),
+    autoSelectMode: 'layer', // 'layer' or 'group'
+    setAutoSelectMode: (mode) => set({ autoSelectMode: mode }),
+  
+    // Theme (dark/light mode)
   theme: 'dark',
   toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
   setTheme: (theme) => set({ theme }),

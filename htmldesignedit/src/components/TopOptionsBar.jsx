@@ -2,10 +2,19 @@ import React from "react";
 import { useEditorStore } from "../store/editorStore";
 
 export default function TopOptionsBar() {
-  const { selectedIds, nodes, updateNode } = useEditorStore();
+  const { 
+    selectedIds, 
+    nodes, 
+    updateNode, 
+    autoSelect, 
+    setAutoSelect, 
+    autoSelectMode, 
+    setAutoSelectMode,
+    activeTool
+  } = useEditorStore();
   
   // Show only if selection exists (or for specific tools)
-  if (selectedIds.length === 0) {
+  if (selectedIds.length === 0 && activeTool !== 'move' && activeTool !== 'select') {
       return (
           <div style={{
             height: '36px',
@@ -92,11 +101,35 @@ export default function TopOptionsBar() {
       fontSize: '12px',
       gap: '10px'
     }}>
-      {/* Auto Select & Transform Controls Mockup */}
-      <label style={{display:'flex', gap:'5px', alignItems:'center', cursor:'pointer'}}>
-          <input type="checkbox" checked readOnly style={{accentColor:'#3183c8'}}/>
+      {/* Auto Select & Transform Controls */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <label style={{ display: 'flex', gap: '5px', alignItems: 'center', cursor: 'pointer' }}>
+          <input 
+            type="checkbox" 
+            checked={autoSelect} 
+            onChange={(e) => setAutoSelect(e.target.checked)}
+            style={{ accentColor: '#3183c8' }}
+          />
           Auto-Select
-      </label>
+        </label>
+        
+        <select 
+          value={autoSelectMode} 
+          onChange={(e) => setAutoSelectMode(e.target.value)}
+          style={{
+            background: '#444',
+            color: '#fff',
+            border: '1px solid #555',
+            fontSize: '11px',
+            padding: '2px 4px',
+            borderRadius: '2px',
+            outline: 'none'
+          }}
+        >
+          <option value="layer">Layer</option>
+          <option value="group">Group</option>
+        </select>
+      </div>
       
       <div style={{width:'1px', height:'20px', background:'#555', margin:'0 5px'}} />
 
