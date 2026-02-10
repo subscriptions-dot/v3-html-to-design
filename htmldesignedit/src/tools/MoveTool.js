@@ -5,8 +5,10 @@ export class MoveTool {
     this.autoSelectMode = 'layer'; // 'layer' or 'group' (dropdown in toolbar)
     this.showTransformControls = true; // Show Transform Controls checkbox
     this.snapToGrid = false;
-    this.snapToGuides = true;
+    this.snapToGuides = false;
     this.snapDistance = 8; // pixels
+    this.canvasWidth = 800;
+    this.canvasHeight = 600;
     
     // State
     this.isDragging = false;
@@ -56,27 +58,20 @@ export class MoveTool {
     this.dragStartY = y;
     this.initialPositions.clear();
 
-    if (this.autoSelect) {
-      // PRIORITY 1: Check if clicking inside ALREADY SELECTED layer (for drag)
-      // This allows dragging from empty/transparent space of a selected group/layer
-      if (!shiftKey && selectedIds && selectedIds.length > 0) {
-        // Check each selected layer
-        for (const id of selectedIds) {
-          let node = allNodes.find(n => n.id === id);
-          
-          // Fallback: if node not found in flat list, it might be a child not in the passed array?
-          // But editorStore.nodes IS flat. So this should be fine.
-          // However, let's ensure we check the hit on the *visible* geometry.
-          
-          if (node && !node.locked && node.visible !== false) {
-             // Calculate global bounds including parents
-             if (this.isPointInLayer(x, y, node, allNodes)) {
-                // Clicked inside a selected node's bounding box!
-                return { shouldSelect: false, layerId: id, isMultiSelect: false };
-             }
+    // PRIORITY 1: Check if clicking inside ALREADY SELECTED layer (for drag)
+    // This should work even when Auto-Select is OFF.
+    if (!shiftKey && selectedIds && selectedIds.length > 0) {
+      for (const id of selectedIds) {
+        const node = allNodes.find(n => n.id === id);
+        if (node && !node.locked && node.visible !== false) {
+          if (this.isPointInLayer(x, y, node, allNodes)) {
+            return { shouldSelect: false, layerId: id, isMultiSelect: false };
           }
         }
       }
+    }
+
+    if (this.autoSelect) {
 
       // Find topmost layer or group under cursor
       const hitTarget = this.autoSelectMode === 'group' 
@@ -440,8 +435,8 @@ export class MoveTool {
     if (this.snapToGuides) {
       // Snap to guides (would need guide positions from store)
       // For now, snap to canvas edges
-      const canvasWidth = 800; // Get from actual canvas
-      const canvasHeight = 600;
+      const canvasWidth = this.canvasWidth;
+      const canvasHeight = this.canvasHeight;
 
       // Snap to left edge
       if (Math.abs(x) < this.snapDistance) {
@@ -477,6 +472,16 @@ export class MoveTool {
     }
 
     return { x: snappedX, y: snappedY };
+  }
+
+  setSnapSettings({ snapToGrid = false, snapToGuides = false } = {}) {
+    this.snapToGrid = !!snapToGrid;
+    this.snapToGuides = !!snapToGuides;
+  }
+
+  setCanvasBounds(width, height) {
+    if (Number.isFinite(width) && width > 0) this.canvasWidth = width;
+    if (Number.isFinite(height) && height > 0) this.canvasHeight = height;
   }
 
   /**

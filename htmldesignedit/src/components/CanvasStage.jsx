@@ -415,6 +415,11 @@ export default function CanvasStage({ stageRef }) {
   const trRef = useRef(null);
   const [selectionOverlay, setSelectionOverlay] = useState(null);
   const [marchingAntsOffset, setMarchingAntsOffset] = useState(0);
+  
+  // View State (Zoom/Pan) - Moved up to fix initialization error
+  const [viewState, setViewState] = useState({ scale: 1, x: 0, y: 0 });
+  const [hasUserInteracted, setHasUserInteracted] = useState(false);
+
   // Tool instances (following PhotoDemon's pattern)
   const moveToolRef = useRef(new MoveTool());
 
@@ -423,7 +428,12 @@ export default function CanvasStage({ stageRef }) {
     const moveTool = moveToolRef.current;
     moveTool.setAutoSelect(autoSelect);
     moveTool.setAutoSelectMode(autoSelectMode);
-  }, [autoSelect, autoSelectMode]);
+    moveTool.setSnapSettings({
+      snapToGuides: !!snapEnabled,
+      snapToGrid: !!snapEnabled && !!gridEnabled,
+    });
+    moveTool.setCanvasBounds(page.width, page.height);
+  }, [autoSelect, autoSelectMode, snapEnabled, gridEnabled, page.width, page.height]);
 
   const textToolRef = useRef(new TextTool());
   const eyedropperToolRef = useRef(new EyedropperTool());
@@ -479,6 +489,7 @@ export default function CanvasStage({ stageRef }) {
   const [editingTextId, setEditingTextId] = useState(null);
   const [editingTextValue, setEditingTextValue] = useState("");
   const [originalTextValue, setOriginalTextValue] = useState("");
+  const [originalRichRuns, setOriginalRichRuns] = useState(null);
   const textInputRef = useRef(null);
   const isCancelledRef = useRef(false); // Tracks if session was cancelled
 
@@ -539,12 +550,32 @@ export default function CanvasStage({ stageRef }) {
     [nodes, selectedIds],
   );
 
+  const resolveTextFontStyle = (node) => {
+    const rawStyle = node?.fontStyle || "";
+    const italic = rawStyle.includes("italic");
+    const bold = rawStyle.includes("bold") || Number(node?.fontWeight || 0) >= 600;
+    if (bold && italic) return "bold italic";
+    if (bold) return "bold";
+    if (italic) return "italic";
+    return "normal";
+  };
+
   // Handle double-click on text to edit
   const handleTextDblClick = (node) => {
     isCancelledRef.current = false; // Reset for new editing session
     setEditingTextId(node.id);
     setEditingTextValue(node.text || "");
     setOriginalTextValue(node.text || "");
+    setOriginalRichRuns(JSON.parse(JSON.stringify(node.richRuns || null)));
+    updateNode(
+      node.id,
+      {
+        _isEditing: true,
+        _editingSelectionStart: 0,
+        _editingSelectionEnd: (node.text || "").length,
+      },
+      { withHistory: false },
+    );
   };
 
   // Save edited text - only if not cancelled
@@ -556,40 +587,69 @@ export default function CanvasStage({ stageRef }) {
     const currentEditingId = editingTextId;
     const currentValue = editingTextValue;
     const originalValue = originalTextValue;
+    const editingNode = nodes.find((n) => n.id === currentEditingId);
+    const currentRuns = editingNode?.richRuns || null;
+    const runsChanged =
+      JSON.stringify(currentRuns || null) !== JSON.stringify(originalRichRuns || null);
+    const textChanged = currentValue !== originalValue;
 
     // Clear state first
     setEditingTextId(null);
     setEditingTextValue("");
     setOriginalTextValue("");
+    setOriginalRichRuns(null);
 
-    // Only update if there was a change
-    if (currentEditingId && currentValue !== originalValue) {
-      const editingNode = nodes.find((n) => n.id === currentEditingId);
-      const patch = { text: currentValue };
+    if (!currentEditingId) return;
 
-      if (editingNode && (editingNode.wrap === "none" || !editingNode.wrap)) {
-        const measureText = new Konva.Text({
-          text: currentValue || " ",
-          fontSize: editingNode.fontSize || 16,
-          fontFamily: editingNode.fontFamily || "Inter",
-          fontStyle: editingNode.fontStyle || "normal",
-          lineHeight: editingNode.lineHeight || 1.2,
-          letterSpacing: editingNode.letterSpacing || 0,
-        });
-        patch.width = Math.max(10, Math.ceil(measureText.width()));
-        patch.height = Math.max(10, Math.ceil(measureText.height()));
-      }
+    const patch = {
+      text: currentValue,
+      _isEditing: undefined,
+    };
 
+    if (currentRuns && Array.isArray(currentRuns) && currentRuns.length > 0) {
+      patch.richRuns = currentRuns;
+    }
+
+    if (editingNode && (editingNode.wrap === "none" || !editingNode.wrap)) {
+      const measureText = new Konva.Text({
+        text: currentValue || " ",
+        fontSize: editingNode.fontSize || 16,
+        fontFamily: editingNode.fontFamily || "Inter",
+        fontStyle: resolveTextFontStyle(editingNode),
+        lineHeight: editingNode.lineHeight || 1.2,
+        letterSpacing: editingNode.letterSpacing || 0,
+      });
+      patch.width = Math.max(10, Math.ceil(measureText.width()));
+      patch.height = Math.max(10, Math.ceil(measureText.height()));
+    }
+
+    if (textChanged || runsChanged) {
       updateNode(currentEditingId, patch, { withHistory: true });
+    } else {
+      updateNode(currentEditingId, patch, { withHistory: false });
     }
   };
 
   // Cancel text editing - do NOT save any changes
   const handleTextEditCancel = () => {
     isCancelledRef.current = true; // Mark session as cancelled
+    if (editingTextId) {
+      updateNode(
+        editingTextId,
+        {
+          text: originalTextValue,
+          richRuns: originalRichRuns || undefined,
+          _isEditing: undefined,
+          _editingSelectionStart: undefined,
+          _editingSelectionEnd: undefined,
+        },
+        { withHistory: false },
+      );
+    }
     setEditingTextId(null);
     setEditingTextValue("");
     setOriginalTextValue("");
+    setOriginalRichRuns(null);
     // The blur event will fire but handleTextEditSave will skip due to isCancelledRef
   };
 
@@ -803,10 +863,6 @@ export default function CanvasStage({ stageRef }) {
     setActiveTool,
     updateNode,
   ]);
-
-  // View State (Zoom/Pan)
-  const [viewState, setViewState] = useState({ scale: 1, x: 0, y: 0 });
-  const [hasUserInteracted, setHasUserInteracted] = useState(false);
 
   // Smart Fit Logic
   const fit = useMemo(() => {
@@ -1107,9 +1163,47 @@ export default function CanvasStage({ stageRef }) {
     const abs = getAbsoluteNodePosition(node);
 
     if (node.type === "rect" || node.type === "image" || node.type === "path" || node.type === "text") {
-      const width = node.w || node.width || 0;
-      const height = node.h || node.height || 0;
+      let width = node.w || node.width || 0;
+      let height = node.h || node.height || 0;
+      if (node.type === "path" && Array.isArray(node.points) && node.points.length > 0) {
+        const xs = node.points.map((p) => p.x || 0);
+        const ys = node.points.map((p) => p.y || 0);
+        const minX = Math.min(...xs);
+        const minY = Math.min(...ys);
+        const maxX = Math.max(...xs);
+        const maxY = Math.max(...ys);
+        return {
+          x: abs.x + minX,
+          y: abs.y + minY,
+          width: Math.max(0, maxX - minX),
+          height: Math.max(0, maxY - minY),
+        };
+      }
       return { x: abs.x, y: abs.y, width, height };
+    }
+    if (node.type === "line" || node.type === "arrow") {
+      const points = node.points || [];
+      if (points.length >= 2) {
+        const xs = [];
+        const ys = [];
+        for (let i = 0; i < points.length; i += 2) {
+          xs.push((points[i] || 0) + abs.x);
+          if (i + 1 < points.length) ys.push((points[i + 1] || 0) + abs.y);
+        }
+        if (xs.length > 0 && ys.length > 0) {
+          const minX = Math.min(...xs);
+          const minY = Math.min(...ys);
+          const maxX = Math.max(...xs);
+          const maxY = Math.max(...ys);
+          return {
+            x: minX,
+            y: minY,
+            width: Math.max(0, maxX - minX),
+            height: Math.max(0, maxY - minY),
+          };
+        }
+      }
+      return { x: abs.x, y: abs.y, width: 0, height: 0 };
     }
     if (node.type === "circle") {
       const r = node.radius || 0;
@@ -2083,6 +2177,7 @@ export default function CanvasStage({ stageRef }) {
             height: Math.max(28, dragH),
             wrap: "word",
             fontFamily: "Inter",
+            fontWeight: 400,
             fill: currentColor || "#000000",
             visible: true,
             locked: false,
@@ -2107,6 +2202,7 @@ export default function CanvasStage({ stageRef }) {
                 height: Math.max(28, areaBounds.height),
                 wrap: "word",
                 fontFamily: "Inter",
+                fontWeight: 400,
                 fill: currentColor || "#000000",
                 visible: true,
                 locked: false,
@@ -2129,6 +2225,7 @@ export default function CanvasStage({ stageRef }) {
               fontSize: 20,
               wrap: "none",
               fontFamily: "Inter",
+              fontWeight: 400,
               fill: currentColor || "#000000",
               visible: true,
               locked: false,
@@ -2230,88 +2327,22 @@ export default function CanvasStage({ stageRef }) {
       };
 
       const capturedIds = nodes
+        .filter((n) => n.visible && !n.locked)
         .filter((n) => {
-          if (!n.visible) return false;
-
-          // Calculate node bounding box based on type
-          let nodeBox;
-          if (n.type === "circle" || n.type === "ellipse") {
-            const r = n.radius || n.radiusX || 0;
-            const ry = n.radiusY || r;
-            nodeBox = {
-              x1: n.x - r,
-              y1: n.y - ry,
-              x2: n.x + r,
-              y2: n.y + ry,
-            };
-          } else if (n.type === "star") {
-            // Stars are centered at (x, y) with outerRadius
-            const outerR = n.outerRadius || n.radius || 0;
-            nodeBox = {
-              x1: n.x - outerR,
-              y1: n.y - outerR,
-              x2: n.x + outerR,
-              y2: n.y + outerR,
-            };
-          } else if (n.type === "polygon" && n.sides) {
-            // Regular polygons are centered at (x, y) with radius
-            const r = n.radius || 0;
-            nodeBox = {
-              x1: n.x - r,
-              y1: n.y - r,
-              x2: n.x + r,
-              y2: n.y + r,
-            };
-          } else if (n.type === "line" || n.type === "arrow") {
-            // Lines/arrows use points directly in stage coordinates (no x/y offset)
-            const points = n.points || [0, 0, 0, 0];
-            const xs = [];
-            const ys = [];
-            for (let i = 0; i < points.length; i += 2) {
-              xs.push(points[i]);
-              if (i + 1 < points.length) {
-                ys.push(points[i + 1]);
-              }
-            }
-            if (xs.length === 0) xs.push(0);
-            if (ys.length === 0) ys.push(0);
-            nodeBox = {
-              x1: Math.min(...xs),
-              y1: Math.min(...ys),
-              x2: Math.max(...xs),
-              y2: Math.max(...ys),
-            };
-          } else if (n.type === "path" && n.data) {
-            // For paths, use stored bounds or approximate from x,y,w,h
-            const w = n.w || n.width || 100;
-            const h = n.h || n.height || 100;
-            nodeBox = {
-              x1: n.x,
-              y1: n.y,
-              x2: n.x + w,
-              y2: n.y + h,
-            };
-          } else {
-            // rect, text, image - use x,y,w,h or x,y,width,height
-            const w = n.w || n.width || 0;
-            const h = n.h || n.height || 0;
-            nodeBox = {
-              x1: n.x,
-              y1: n.y,
-              x2: n.x + w,
-              y2: n.y + h,
-            };
-          }
-
-          // Check for bounding box intersection (AABB overlap test)
-          const intersects = !(
-            selectionBox.x2 < nodeBox.x1 || // selection is left of node
-            selectionBox.x1 > nodeBox.x2 || // selection is right of node
-            selectionBox.y2 < nodeBox.y1 || // selection is above node
-            selectionBox.y1 > nodeBox.y2 // selection is below node
+          const b = getNodeBoundsInArtboard(n);
+          if (!b) return false;
+          const nodeBox = {
+            x1: b.x,
+            y1: b.y,
+            x2: b.x + b.width,
+            y2: b.y + b.height,
+          };
+          return !(
+            selectionBox.x2 < nodeBox.x1 ||
+            selectionBox.x1 > nodeBox.x2 ||
+            selectionBox.y2 < nodeBox.y1 ||
+            selectionBox.y1 > nodeBox.y2
           );
-
-          return intersects;
         })
         .map((n) => n.id);
 
@@ -2364,8 +2395,12 @@ export default function CanvasStage({ stageRef }) {
     // This prevents DOUBLE TOGGLE (add on mousedown, then remove on click = no change)
     // Normal click = Single select (replace selection)
     if (e.evt && e.evt.shiftKey) {
-      // MoveTool already called toggleSelection on mousedown, don't toggle again!
-      console.log('[DEBUG] selectIfAllowed: Shift+Click detected, skipping (MoveTool handled it)');
+      if (autoSelect) {
+        // MoveTool already handled Shift toggle on mousedown.
+        return;
+      }
+      // Auto-select OFF: toggle here.
+      toggleSelection(targetId, true);
       return;
     }
     
@@ -2495,6 +2530,187 @@ export default function CanvasStage({ stageRef }) {
   }, [selectedIds, nodes]);
 
   // Helper function to render a single node
+  const applyWordSpacingToText = (text, spacing) => {
+    if (!spacing) return text;
+    const step = Math.max(0, Math.round(spacing));
+    if (step === 0) return text;
+    return text.replace(/ /g, ' '.repeat(step + 1));
+  };
+
+  const applyArchBowApproximation = (text, mode) => {
+    if (mode !== 'arch' && mode !== 'bow') return text;
+    const lines = (text || '').split('\n');
+    const middle = (lines.length - 1) / 2;
+    return lines
+      .map((line, index) => {
+        const dist = Math.abs(index - middle);
+        const pad = Math.max(0, Math.round((mode === 'arch' ? dist : (middle - dist)) * 1.5));
+        return `${' '.repeat(pad)}${line}`;
+      })
+      .join('\n');
+  };
+
+  const resolveDynamicText = (node, baseText) => {
+    const enabled = !!node.dynamicTextEnabled;
+    if (!enabled) {
+      return {
+        text: baseText,
+        fontSize: node.fontSize || 16,
+        lineHeight: node.lineHeight || 1.2,
+        letterSpacing: node.letterSpacing || 0,
+      };
+    }
+
+    const width = Math.max(20, node.width || node.w || 200);
+    const height = Math.max(20, node.height || node.h || 80);
+    const startSize = Math.max(4, node.fontSize || 16);
+    const minSize = Math.max(4, node.dynamicMinFontSize || 8);
+    const maxSize = Math.max(startSize, node.dynamicMaxFontSize || startSize);
+    const wordSpacing = node.dynamicWordSpacing || 0;
+    const text = applyWordSpacingToText(baseText, wordSpacing);
+    const lineHeight = (node.lineHeight || 1.2) + (node.dynamicLineSpacing || 0) / 10;
+    let chosenSize = startSize;
+
+    for (let size = maxSize; size >= minSize; size -= 1) {
+      const measure = new Konva.Text({
+        text,
+        fontSize: size,
+        fontFamily: node.fontFamily || 'Inter',
+        fontStyle: resolveTextFontStyle(node),
+        lineHeight,
+        letterSpacing: node.letterSpacing || 0,
+        width,
+        wrap: 'word',
+        padding: Math.max(0, node.paragraphIndentLeft || 0),
+      });
+      if (measure.height() <= height) {
+        chosenSize = size;
+        break;
+      }
+    }
+
+    return {
+      text,
+      fontSize: chosenSize,
+      lineHeight,
+      letterSpacing: node.letterSpacing || 0,
+    };
+  };
+
+  const formatTextForRender = (node) => {
+    let text = node.text || '';
+
+    if (node.textCase === 'all-caps') text = text.toUpperCase();
+    if (node.textCase === 'small-caps') text = text.toUpperCase();
+
+    const lines = text.split('\n');
+
+    if ((node.paragraphIndentFirstLine || 0) > 0 && lines.length > 0) {
+      const indentChars = ' '.repeat(Math.min(40, Math.round((node.paragraphIndentFirstLine || 0) / 4)));
+      lines[0] = `${indentChars}${lines[0]}`;
+      text = lines.join('\n');
+    }
+
+    const beforeLines = Math.max(0, Math.round((node.paragraphSpacingBefore || 0) / ((node.fontSize || 16) * (node.lineHeight || 1.2) || 16)));
+    const afterLines = Math.max(0, Math.round((node.paragraphSpacingAfter || 0) / ((node.fontSize || 16) * (node.lineHeight || 1.2) || 16)));
+    if (beforeLines > 0 || afterLines > 0) {
+      text = `${'\n'.repeat(beforeLines)}${text}${'\n'.repeat(afterLines)}`;
+    }
+
+    text = applyArchBowApproximation(text, node.dynamicShapeMode || 'block');
+
+    if ((node.direction || 'horizontal') === 'vertical') {
+      // Basic vertical paragraph layout: wrap into columns when frame has height.
+      if ((node.wrap || 'none') !== 'none') {
+        const maxRows = Math.max(
+          1,
+          Math.floor(
+            ((node.height || node.h || 120) /
+              Math.max(1, (node.fontSize || 16) * (node.lineHeight || 1.2))),
+          ),
+        );
+        const chars = text.replace(/\n/g, '');
+        const columns = [];
+        for (let i = 0; i < chars.length; i += maxRows) {
+          columns.push(chars.slice(i, i + maxRows).split('').join('\n'));
+        }
+        return columns.join('\n\n');
+      }
+      return text
+        .split('\n')
+        .map((line) => (line ? line.split('').join('\n') : ''))
+        .join('\n\n');
+    }
+
+    return text;
+  };
+
+  const createShapeClipFunc = (shapeNode, relativeToNode) => {
+    if (!shapeNode || !relativeToNode) return null;
+    const sourceAbs = getAbsoluteNodePosition(shapeNode);
+    const targetAbs = getAbsoluteNodePosition(relativeToNode);
+    const offsetX = sourceAbs.x - targetAbs.x;
+    const offsetY = sourceAbs.y - targetAbs.y;
+
+    return (ctx) => {
+      ctx.beginPath();
+      if (shapeNode.type === 'rect' || shapeNode.type === 'image') {
+        const w = shapeNode.w || shapeNode.width || 0;
+        const h = shapeNode.h || shapeNode.height || 0;
+        const radius = shapeNode.radius || 0;
+        if (radius > 0 && ctx.roundRect) {
+          ctx.roundRect(offsetX, offsetY, w, h, radius);
+        } else {
+          ctx.rect(offsetX, offsetY, w, h);
+        }
+      } else if (shapeNode.type === 'circle') {
+        ctx.arc(offsetX, offsetY, shapeNode.radius || 0, 0, Math.PI * 2);
+      } else if (shapeNode.type === 'polygon') {
+        const sides = Math.max(3, shapeNode.sides || 6);
+        const r = shapeNode.radius || 0;
+        for (let i = 0; i < sides; i += 1) {
+          const angle = (-Math.PI / 2) + ((i * Math.PI * 2) / sides);
+          const px = offsetX + Math.cos(angle) * r;
+          const py = offsetY + Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else if (shapeNode.type === 'star') {
+        const points = Math.max(3, shapeNode.numPoints || 5);
+        const outer = shapeNode.outerRadius || 0;
+        const inner = shapeNode.innerRadius || outer / 2;
+        for (let i = 0; i < points * 2; i += 1) {
+          const angle = (-Math.PI / 2) + ((i * Math.PI) / points);
+          const r = i % 2 === 0 ? outer : inner;
+          const px = offsetX + Math.cos(angle) * r;
+          const py = offsetY + Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else if (shapeNode.type === 'path') {
+        if (Array.isArray(shapeNode.points) && shapeNode.points.length >= 2) {
+          shapeNode.points.forEach((point, index) => {
+            const px = offsetX + (point.x || 0);
+            const py = offsetY + (point.y || 0);
+            if (index === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.closePath();
+        } else {
+          const w = shapeNode.w || shapeNode.width || 0;
+          const h = shapeNode.h || shapeNode.height || 0;
+          ctx.rect(offsetX, offsetY, w, h);
+        }
+      } else {
+        const w = shapeNode.w || shapeNode.width || 0;
+        const h = shapeNode.h || shapeNode.height || 0;
+        ctx.rect(offsetX, offsetY, w, h);
+      }
+    };
+  };
+
   const renderNode = (n, nodeIndex = 0) => {
     if (n.visible === false) {
       logger.log(`🚫 Skipping invisible node: ${n.name || n.id}`);
@@ -2617,29 +2833,191 @@ export default function CanvasStage({ stageRef }) {
         n.filters,
       );
       const effectProps = applyLayerEffects(n.layerEffects);
+      const rightIndent = Math.max(0, n.paragraphIndentRight || 0);
+      const computedWidth = (n.width || 0) > 0 ? Math.max(10, (n.width || 0) - rightIndent) : n.width;
+      const formattedText = formatTextForRender(n);
+      const resolvedDynamic = resolveDynamicText(n, formattedText);
+      const scriptMode = n.scriptMode || 'normal';
+      const scriptScale = scriptMode === 'normal' ? 1 : 0.75;
+      const scriptOffset = scriptMode === 'superscript'
+        ? -((resolvedDynamic.fontSize || 16) * 0.3)
+        : scriptMode === 'subscript'
+          ? ((resolvedDynamic.fontSize || 16) * 0.2)
+          : 0;
+      const scaleX = (n.horizontalScale || 100) / 100;
+      const scaleY = (n.verticalScale || 100) / 100;
+      const baselineShift = n.baselineShift || 0;
+      const effectiveLetterSpacing = (resolvedDynamic.letterSpacing || 0) + (n.kerning || 0);
+      const renderAlign = n.align === 'justify' && n.justifyMode && n.justifyMode !== 'all'
+        ? (n.justifyMode === 'last-center' ? 'center' : n.justifyMode === 'last-right' ? 'right' : 'left')
+        : n.align;
+
+      const areaSource = n.areaTypeSourceId
+        ? nodes.find((node) => node.id === n.areaTypeSourceId)
+        : null;
+      const areaClip = areaSource ? createShapeClipFunc(areaSource, n) : null;
+      const areaBounds = areaSource ? getNodeBoundsInArtboard(areaSource) : null;
+
+      let dynamicShapeClip = null;
+      if (n.dynamicTextEnabled && n.dynamicShapeMode === 'circle') {
+        dynamicShapeClip = (ctx) => {
+          const width = Math.max(20, n.width || n.w || 200);
+          const height = Math.max(20, n.height || n.h || 80);
+          const cx = width / 2;
+          const cy = height / 2;
+          const r = Math.min(width, height) / 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        };
+      }
+
+      const finalClipFunc = areaClip || dynamicShapeClip || clipFunc;
+      const renderX = n.textType === 'area' && areaBounds ? areaBounds.x : n.x;
+      const renderY = n.textType === 'area' && areaBounds ? areaBounds.y : n.y;
+      const renderWidth =
+        n.textType === 'area' && areaBounds
+          ? Math.max(10, areaBounds.width - rightIndent)
+          : computedWidth;
+      const renderHeight =
+        n.textType === 'area' && areaBounds
+          ? Math.max(10, areaBounds.height)
+          : (n.height || n.h);
+      const richRuns = Array.isArray(n.richRuns) ? n.richRuns : [];
+      const canRenderRichRuns =
+        richRuns.length > 0 &&
+        (n.wrap || "none") === "none" &&
+        (n.direction || "horizontal") === "horizontal" &&
+        !n.dynamicTextEnabled;
+
+      if (canRenderRichRuns) {
+        const lineHeightPx = Math.max(
+          1,
+          Math.max(1, resolvedDynamic.fontSize * scriptScale) * (resolvedDynamic.lineHeight || 1.2),
+        );
+        let cursorX = 0;
+        let cursorY = 0;
+        const chunks = [];
+        const defaultStyle = {
+          fill: n.fill || "#000000",
+          fontFamily: n.fontFamily || "Inter",
+          fontSize: Math.max(1, resolvedDynamic.fontSize * scriptScale),
+          fontWeight: n.fontWeight || ((n.fontStyle || "").includes("bold") ? 700 : 400),
+          fontStyle: (n.fontStyle || "").includes("italic") ? "italic" : "normal",
+          textDecoration: n.textDecoration || "",
+        };
+
+        richRuns.forEach((run, runIndex) => {
+          const parts = String(run?.text || "").split("\n");
+          parts.forEach((part, partIndex) => {
+            if (part.length > 0) {
+              const style = {
+                fill: run.fill || defaultStyle.fill,
+                fontFamily: run.fontFamily || defaultStyle.fontFamily,
+                fontSize: Math.max(1, run.fontSize || defaultStyle.fontSize),
+                fontStyle:
+                  run.fontStyle ||
+                  ((Number(run.fontWeight || 0) >= 600 ? "bold " : "") +
+                    (run.italic ? "italic" : defaultStyle.fontStyle)).trim() ||
+                  defaultStyle.fontStyle,
+                textDecoration: run.textDecoration || defaultStyle.textDecoration,
+              };
+              const measure = new Konva.Text({
+                text: part,
+                fontFamily: style.fontFamily,
+                fontSize: style.fontSize,
+                fontStyle: style.fontStyle,
+                letterSpacing: effectiveLetterSpacing,
+                lineHeight: resolvedDynamic.lineHeight,
+              });
+              chunks.push({
+                key: `${n.id}-rich-${runIndex}-${partIndex}-${cursorX}-${cursorY}`,
+                x: cursorX,
+                y: cursorY,
+                text: part,
+                ...style,
+              });
+              cursorX += measure.width();
+            }
+            if (partIndex < parts.length - 1) {
+              cursorX = 0;
+              cursorY += lineHeightPx;
+            }
+          });
+        });
+
+        return (
+          <Group
+            key={n.id}
+            id={`node-${n.id}`}
+            x={renderX}
+            y={(renderY || 0) + baselineShift + scriptOffset}
+            rotation={n.rotation || 0}
+            scaleX={scaleX}
+            scaleY={scaleY}
+            opacity={editingTextId === n.id ? 0 : (n.opacity ?? 1)}
+            draggable={isDraggable && editingTextId !== n.id}
+            onClick={(e) => selectIfAllowed(n, e)}
+            onTap={(e) => selectIfAllowed(n, e)}
+            onDblClick={() => handleTextDblClick(n)}
+            onDblTap={() => handleTextDblClick(n)}
+            onDragEnd={(e) => onDragEnd(n.id, e)}
+            onTransformEnd={(e) => onTransformEnd(n.id, e, "text")}
+            globalCompositeOperation={n.blendMode || "source-over"}
+            clipFunc={finalClipFunc}
+          >
+            {chunks.map((chunk) => (
+              <Text
+                key={chunk.key}
+                x={chunk.x}
+                y={chunk.y}
+                text={chunk.text}
+                fontSize={chunk.fontSize}
+                fill={chunk.fill}
+                fontFamily={chunk.fontFamily}
+                fontStyle={chunk.fontStyle}
+                textDecoration={chunk.textDecoration}
+                letterSpacing={effectiveLetterSpacing}
+                lineHeight={resolvedDynamic.lineHeight}
+                stroke={effectProps.stroke}
+                strokeWidth={effectProps.strokeWidth}
+                shadowColor={effectProps.shadowColor}
+                shadowBlur={effectProps.shadowBlur}
+                shadowOffsetX={effectProps.shadowOffsetX}
+                shadowOffsetY={effectProps.shadowOffsetY}
+                shadowOpacity={effectProps.shadowOpacity}
+                shadowEnabled={!!effectProps.shadowColor}
+              />
+            ))}
+          </Group>
+        );
+      }
 
       const textProps = {
         key: n.id,
         id: `node-${n.id}`,  // Keep node- prefix like all other shapes
-        x: n.x,
-        y: n.y,
-        text: n.text || '',
-        fontSize: n.fontSize || 16,
+        x: renderX,
+        y: (renderY || 0) + baselineShift + scriptOffset,
+        text: resolvedDynamic.text,
+        fontSize: Math.max(1, resolvedDynamic.fontSize * scriptScale),
         fill: n.fill || '#000000',
         fontFamily: n.fontFamily,
         // Don't set width when wrap is "none" - let text extend naturally (Point Text behavior)
         // Only set width if we want text wrapping/paragraph behavior
-        ...(n.wrap !== "none" && { width: n.width }),
+        ...(n.wrap !== "none" && { width: renderWidth }),
         // Same for height - don't constrain vertical size for point text
-        ...(n.wrap !== "none" && { height: n.height || n.h }),
+        ...(n.wrap !== "none" && { height: renderHeight }),
         opacity: editingTextId === n.id ? 0 : (n.opacity ?? 1),
         rotation: n.rotation || 0,
-        align: n.align,
+        align: renderAlign,
         wrap: n.wrap || "none",
         ellipsis: false,  // Don't add "..." when text overflows
-        letterSpacing: n.letterSpacing,
-        lineHeight: n.lineHeight,
-        fontStyle: n.fontStyle,
+        letterSpacing: effectiveLetterSpacing,
+        lineHeight: resolvedDynamic.lineHeight,
+        fontStyle: resolveTextFontStyle(n),
+        textDecoration: n.textDecoration || '',
+        padding: Math.max(0, n.paragraphIndentLeft || 0),
+        scaleX,
+        scaleY,
         draggable: isDraggable && editingTextId !== n.id,
         onClick: (e) => selectIfAllowed(n, e),
         onTap: (e) => selectIfAllowed(n, e),
@@ -2670,7 +3048,7 @@ export default function CanvasStage({ stageRef }) {
         textProps.fill = n.fill;
       }
 
-      return <Text {...textProps} clipFunc={clipFunc} />;
+      return <Text {...textProps} clipFunc={finalClipFunc} />;
     }
 
     if (n.type === "circle") {
@@ -4085,6 +4463,14 @@ export default function CanvasStage({ stageRef }) {
             const fontSize = (editingNode.fontSize || 16) * viewState.scale;
             const isPointText = (editingNode.wrap || "none") === "none";
             const scaledWidth = (editingNode.width || 200) * viewState.scale;
+            const commitWithEnter = !!editingNode.commitWithEnter;
+            const scriptMode = editingNode.scriptMode || 'normal';
+            const scriptScale = scriptMode === 'normal' ? 1 : 0.75;
+            const scriptOffset = scriptMode === 'superscript'
+              ? -(fontSize * 0.3)
+              : scriptMode === 'subscript'
+                ? (fontSize * 0.2)
+                : 0;
 
             return (
               <div
@@ -4099,29 +4485,78 @@ export default function CanvasStage({ stageRef }) {
                 <textarea
                   ref={textInputRef}
                   value={editingTextValue}
-                  onChange={(e) => setEditingTextValue(e.target.value)}
+                  onChange={(e) => {
+                    const nextText = e.target.value;
+                    setEditingTextValue(nextText);
+                    if (editingTextId) {
+                      updateNode(
+                        editingTextId,
+                        {
+                          text: nextText,
+                          richRuns: undefined,
+                          _editingSelectionStart: e.target.selectionStart ?? 0,
+                          _editingSelectionEnd: e.target.selectionEnd ?? 0,
+                        },
+                        { withHistory: false },
+                      );
+                    }
+                  }}
+                  onSelect={(e) => {
+                    if (!editingTextId) return;
+                    updateNode(
+                      editingTextId,
+                      {
+                        _editingSelectionStart: e.target.selectionStart ?? 0,
+                        _editingSelectionEnd: e.target.selectionEnd ?? 0,
+                      },
+                      { withHistory: false },
+                    );
+                  }}
+                  onMouseUp={(e) => {
+                    if (!editingTextId) return;
+                    updateNode(
+                      editingTextId,
+                      {
+                        _editingSelectionStart: e.target.selectionStart ?? 0,
+                        _editingSelectionEnd: e.target.selectionEnd ?? 0,
+                      },
+                      { withHistory: false },
+                    );
+                  }}
+                  onKeyUp={(e) => {
+                    if (!editingTextId) return;
+                    updateNode(
+                      editingTextId,
+                      {
+                        _editingSelectionStart: e.target.selectionStart ?? 0,
+                        _editingSelectionEnd: e.target.selectionEnd ?? 0,
+                      },
+                      { withHistory: false },
+                    );
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") {
                       handleTextEditCancel();
                     } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                       e.preventDefault();
                       handleTextEditSave();
+                    } else if (e.key === "Enter" && commitWithEnter && !e.shiftKey) {
+                      e.preventDefault();
+                      handleTextEditSave();
                     }
                   }}
                   onBlur={handleTextEditSave}
                   style={{
-                    fontSize: fontSize,
+                    fontSize: Math.max(1, fontSize * scriptScale),
                     fontFamily: editingNode.fontFamily || "Arial",
-                    fontWeight: (editingNode.fontStyle || "").includes("bold")
-                      ? "bold"
-                      : "normal",
+                    fontWeight: editingNode.fontWeight || ((editingNode.fontStyle || "").includes("bold") ? 700 : 400),
                     fontStyle: (editingNode.fontStyle || "").includes("italic")
                       ? "italic"
                       : "normal",
                     color: editingNode.fill || "#000000",
                     textAlign: editingNode.align || "left",
                     letterSpacing:
-                      (editingNode.letterSpacing || 0) * viewState.scale,
+                      ((editingNode.letterSpacing || 0) + (editingNode.kerning || 0)) * viewState.scale,
                     lineHeight: editingNode.lineHeight || 1.2,
                     background: "transparent",
                     border: "none",  // No visible border - Photoshop style
@@ -4133,27 +4568,14 @@ export default function CanvasStage({ stageRef }) {
                     resize: "none",
                     overflow: "hidden",
                     whiteSpace: isPointText ? "pre" : "pre-wrap",
-                    transform: `rotate(${editingNode.rotation || 0}deg)`,
+                    transform: `translateY(${((editingNode.baselineShift || 0) * viewState.scale) + scriptOffset}px) rotate(${editingNode.rotation || 0}deg) scale(${(editingNode.horizontalScale || 100) / 100}, ${(editingNode.verticalScale || 100) / 100})`,
                     transformOrigin: "top left",
                     boxSizing: "border-box",
                   }}
                 />
-                <div
-                  style={{
-                    fontSize: 10,
-                    marginTop: 2,
-                    background: "rgba(0,0,0,0.7)",
-                    color: "#fff",
-                    padding: "2px 6px",
-                    borderRadius: 3,
-                    display: "inline-block",
-                  }}
-                >
-Ctrl+Enter to save, Esc to cancel
-                  </div>
-                </div>
-              );
-            })()}
+              </div>
+            );
+          })()}
 
           {/* RIGHT-CLICK CONTEXT MENU */}
           {contextMenu && (
