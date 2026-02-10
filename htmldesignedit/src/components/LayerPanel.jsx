@@ -18,30 +18,20 @@ const exportLayerAsPng = (nodeId, stageRef, nodeName = 'layer') => {
   }
   
   try {
-    // Get the node's local bounds (without stage transforms)
-    const selfRect = konvaNode.getSelfRect ? konvaNode.getSelfRect() : 
-                     { x: 0, y: 0, width: konvaNode.width() || 100, height: konvaNode.height() || 100 };
-    
-    // Get node's position in local coordinates
     const nodeX = konvaNode.x() || 0;
     const nodeY = konvaNode.y() || 0;
     
-    // Clone the node
     const clonedNode = konvaNode.clone();
-    
-    // Calculate proper dimensions from the clone
     const cloneRect = clonedNode.getClientRect({ skipTransform: false, relativeTo: null });
     const width = Math.max(cloneRect.width, 10);
     const height = Math.max(cloneRect.height, 10);
     
-    // Create a temporary container
     const tempContainer = document.createElement('div');
     tempContainer.style.position = 'absolute';
     tempContainer.style.left = '-9999px';
     tempContainer.style.top = '-9999px';
     document.body.appendChild(tempContainer);
     
-    // Create a temporary stage with exact dimensions
     const tempStage = new Konva.Stage({
       container: tempContainer,
       width: Math.ceil(width) + 20,
@@ -51,28 +41,22 @@ const exportLayerAsPng = (nodeId, stageRef, nodeName = 'layer') => {
     const tempLayer = new Konva.Layer();
     tempStage.add(tempLayer);
     
-    // Position the cloned node to be centered in the temp stage
     clonedNode.x(10 - cloneRect.x + nodeX);
     clonedNode.y(10 - cloneRect.y + nodeY);
     
     tempLayer.add(clonedNode);
     tempLayer.draw();
     
-    // Export at 2x resolution for quality
     const dataURL = tempStage.toDataURL({
       mimeType: 'image/png',
       quality: 1,
       pixelRatio: 2
     });
     
-    // Clean up
     tempStage.destroy();
     document.body.removeChild(tempContainer);
     
-    // Sanitize filename
     const safeName = (nodeName || 'layer').replace(/[^a-zA-Z0-9-_]/g, '_');
-    
-    // Create download link
     const link = document.createElement('a');
     link.download = `${safeName}.png`;
     link.href = dataURL;
@@ -83,16 +67,6 @@ const exportLayerAsPng = (nodeId, stageRef, nodeName = 'layer') => {
     console.error('Failed to export layer:', error);
   }
 };
-
-// Blend modes supported by Konva
-const BLEND_MODES = [
-  'source-over', 'source-in', 'source-out', 'source-atop',
-  'destination-over', 'destination-in', 'destination-out', 'destination-atop',
-  'lighter', 'copy', 'xor', 'multiply', 'screen', 'overlay',
-  'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light',
-  'soft-light', 'difference', 'exclusion', 'hue', 'saturation',
-  'color', 'luminosity'
-];
 
 const BLEND_MODE_LABELS = {
   'source-over': 'Normal',
@@ -117,28 +91,26 @@ export default function LayerPanel({ stageRef }) {
   const { 
     nodes, 
     selectedIds, 
-    setSelected, 
     toggleSelection, 
     updateNode, 
     removeNode, 
     setBlendMode,
     duplicateLayer,
     reorderNodes,
-    moveToGroup,
-    removeFromGroup
+    createClippingMask,
+    releaseClippingMask,
+    toggleClippingMask
   } = useEditorStore();
   
   const [editingId, setEditingId] = useState(null);
   const [draggedId, setDraggedId] = useState(null);
   const [dropTargetId, setDropTargetId] = useState(null);
   const [layerSearch, setLayerSearch] = useState('');
-  const inputRef = useRef(null);
   const [dropPosition, setDropPosition] = useState(null);
+  const [contextMenu, setContextMenu] = useState(null);
 
-  // Get selected node for properties panel
   const selectedNode = selectedIds.length === 1 ? nodes.find(n => n.id === selectedIds[0]) : null;
 
-  // Drag handlers (simplified from original)
   const handleDragStart = (e, nodeId) => {
     setDraggedId(nodeId);
     e.dataTransfer.effectAllowed = 'move';
@@ -175,6 +147,29 @@ export default function LayerPanel({ stageRef }) {
     setDropTargetId(null);
   };
 
+  const handleContextMenu = (e, node) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      node
+    });
+  };
+
+  const handleDividerClick = (e, node) => {
+    if (e.altKey) {
+      e.stopPropagation();
+      toggleClippingMask(node.id);
+    }
+  };
+
+  useEffect(() => {
+    const closeContextMenu = () => setContextMenu(null);
+    window.addEventListener('click', closeContextMenu);
+    return () => window.removeEventListener('click', closeContextMenu);
+  }, []);
+
   return (
     <div style={{ 
       display: "flex", 
@@ -192,367 +187,315 @@ export default function LayerPanel({ stageRef }) {
         justifyContent: 'space-between',
         alignItems: 'center'
       }}>
-        <div style={{ 
-          fontWeight: 600, 
-          fontSize: 11, 
-          letterSpacing: 0.5, 
-          textTransform: "uppercase", 
-          color: "#9aa0a6" 
-        }}>
+        <div style={{ fontWeight: 600, fontSize: 11, letterSpacing: 0.5, textTransform: "uppercase", color: "#9aa0a6" }}>
           LAYERS
         </div>
-        <span style={{
-          backgroundColor: '#3a3a3a',
-          padding: '2px 8px',
-          borderRadius: '10px',
-          fontSize: '10px',
-          color: '#9aa0a6'
-        }}>
+        <span style={{ backgroundColor: '#3a3a3a', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', color: '#9aa0a6' }}>
           {nodes.length}
         </span>
       </div>
       
-      {/* Search Bar */}
-      <div style={{ 
-        padding: '8px 12px', 
-        borderBottom: '1px solid #3a3a3a',
-        backgroundColor: '#2a2a2a'
-      }}>
-        <div style={{ position: 'relative' }}>
-          <i className="ri-search-line" style={{ 
-            position: 'absolute', 
-            left: '10px', 
-            top: '50%', 
-            transform: 'translateY(-50%)',
-            color: '#666',
-            fontSize: '14px',
-            pointerEvents: 'none'
-          }} />
-          <input 
-            type="text" 
-            placeholder="Search layers..." 
-            value={layerSearch}
-            onChange={(e) => setLayerSearch(e.target.value)}
-            style={{ 
-              width: '100%', 
-              background: '#404040', 
-              border: '1px solid #555', 
-              color: '#fff', 
-              padding: '6px 10px 6px 32px',
-              borderRadius: '4px',
-              fontSize: '12px',
-              outline: 'none'
-            }}
-          />
-          {layerSearch && (
-            <i 
-              className="ri-close-line" 
-              onClick={() => setLayerSearch('')}
-              style={{ 
-                position: 'absolute', 
-                right: '10px', 
-                top: '50%', 
-                transform: 'translateY(-50%)',
-                color: '#999',
-                fontSize: '16px',
-                cursor: 'pointer'
-              }} 
-            />
-          )}
-        </div>
-      </div>
-
-      {/* Properties Panel for Selected Layer */}
+      {/* Properties Panel (Minimized) */}
       {selectedNode && (
-        <div style={{ 
-          padding: "12px", 
-          borderBottom: "1px solid #3a3a3a",
-          backgroundColor: '#2a2a2a'
-        }}>
-          {/* Opacity Slider */}
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ 
-              display: 'flex', 
-              justifyContent: 'space-between', 
-              alignItems: 'center',
-              marginBottom: 6
-            }}>
-              <span style={{ fontSize: 11, color: '#9aa0a6' }}>Opacity</span>
-              <span style={{ fontSize: 11, fontWeight: 600, color: '#e8eaed' }}>
-                {Math.round((selectedNode.opacity ?? 1) * 100)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={Math.round((selectedNode.opacity ?? 1) * 100)}
-              onChange={(e) => {
-                updateNode(selectedIds[0], { opacity: parseInt(e.target.value) / 100 }, { withHistory: true });
-              }}
-              style={{
-                width: '100%',
-                height: '4px',
-                borderRadius: '2px',
-                outline: 'none',
-                background: `linear-gradient(to right, #1a73e8 0%, #1a73e8 ${Math.round((selectedNode.opacity ?? 1) * 100)}%, #3a3a3a ${Math.round((selectedNode.opacity ?? 1) * 100)}%, #3a3a3a 100%)`,
-                cursor: 'pointer',
-                WebkitAppearance: 'none',
-                appearance: 'none'
-              }}
-            />
+        <div style={{ padding: "12px", borderBottom: "1px solid #3a3a3a", backgroundColor: '#2a2a2a' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+            <span style={{ fontSize: 11, color: '#9aa0a6' }}>Opacity</span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: '#e8eaed' }}>{Math.round((selectedNode.opacity ?? 1) * 100)}%</span>
           </div>
-
-          {/* Blend Mode Dropdown */}
-          <div>
-            <div style={{ fontSize: 11, color: '#9aa0a6', marginBottom: 6 }}>Blend Mode</div>
-            <select
-              value={selectedNode.blendMode || 'source-over'}
-              onChange={(e) => setBlendMode(selectedIds[0], e.target.value)}
-              style={{
-                width: '100%',
-                padding: '6px 8px',
-                backgroundColor: '#3a3a3a',
-                border: '1px solid #4a4a4a',
-                borderRadius: '4px',
-                color: '#e8eaed',
-                fontSize: '12px',
-                cursor: 'pointer',
-                outline: 'none'
-              }}
-            >
-              {Object.entries(BLEND_MODE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Layer Actions */}
-          <div style={{ 
-            display: 'flex', 
-            gap: 6, 
-            marginTop: 12,
-            paddingTop: 12,
-            borderTop: '1px solid #3a3a3a'
-          }}>
-            <button
-              onClick={() => duplicateLayer(selectedIds[0])}
-              style={{
-                flex: 1,
-                padding: '6px',
-                backgroundColor: '#3a3a3a',
-                border: 'none',
-                borderRadius: '4px',
-                color: '#e8eaed',
-                fontSize: '11px',
-                cursor: 'pointer',
-                transition: 'background 0.2s'
-              }}
-              onMouseEnter={(e) => e.target.style.backgroundColor = '#4a4a4a'}
-              onMouseLeave={(e) => e.target.style.backgroundColor = '#3a3a3a'}
-            >
-              Duplicate
-            </button>
-            <button
-              onClick={() => removeNode(selectedIds[0])}
-              style={{
-                flex: 1,
-                padding: '6px',
-                backgroundColor: '#3a3a3a',
-                border: 'none',
-                borderRadius: '4px',
-                color: '#ff6b6b',
-                fontSize: '11px',
-                cursor: 'pointer',
-                transition: 'background 0.2s'
-              }}
-              onMouseEnter={(e) => e.target.style.backgroundColor = '#4a4a4a'}
-              onMouseLeave={(e) => e.target.style.backgroundColor = '#3a3a3a'}
-            >
-              Delete
-            </button>
-          </div>
+          <input
+            type="range" min="0" max="100"
+            value={Math.round((selectedNode.opacity ?? 1) * 100)}
+            onChange={(e) => updateNode(selectedIds[0], { opacity: parseInt(e.target.value) / 100 }, { withHistory: true })}
+            style={{ width: '100%', height: '4px', marginBottom: 12 }}
+          />
+          <select
+            value={selectedNode.blendMode || 'source-over'}
+            onChange={(e) => setBlendMode(selectedIds[0], e.target.value)}
+            style={{ width: '100%', padding: '4px', backgroundColor: '#3a3a3a', color: '#fff', fontSize: '11px', border: '1px solid #444' }}
+          >
+            {Object.entries(BLEND_MODE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
         </div>
       )}
 
       {/* Layers List */}
-      <div style={{ 
-        flex: 1, 
-        overflowY: "auto", 
-        overflowX: "hidden"
-      }}>
+      <div style={{ flex: 1, overflowY: "auto", overflowX: "hidden", padding: '4px 0' }}>
         {(() => {
-          // Filter nodes based on search
-          const filteredNodes = layerSearch 
-            ? nodes.filter(n => n.name?.toLowerCase().includes(layerSearch.toLowerCase()))
-            : nodes;
-          
-          // Show empty state if no results
-          if (filteredNodes.length === 0) {
-            return (
-              <div style={{ 
-                padding: '40px 20px', 
-                textAlign: 'center', 
-                color: '#666',
-                fontSize: '12px'
-              }}>
-                {layerSearch ? (
-                  <>
-                    <i className="ri-search-line" style={{ fontSize: '32px', display: 'block', marginBottom: '8px', opacity: 0.3 }} />
-                    No layers match "{layerSearch}"
-                  </>
-                ) : (
-                  <>
-                    <i className="ri-stack-line" style={{ fontSize: '32px', display: 'block', marginBottom: '8px', opacity: 0.3 }} />
-                    No layers yet
-                  </>
-                )}
-              </div>
-            );
-          }
-          
-          // Render filtered nodes in reverse order (top layer first)
-          return filteredNodes.slice().reverse().map((node) => {
+          const rootNodes = nodes.filter(n => !n.parentId);
+          if (nodes.length === 0) return <div style={{ padding: '40px', textAlign: 'center', color: '#666', fontSize: '12px' }}>No layers yet</div>;
+
+          const renderItem = (node, depth = 0, index = 0) => {
+            const children = nodes.filter(n => n.parentId === node.id);
+            const isExpanded = node.expanded !== false;
             const active = selectedIds.includes(node.id);
             const isDragging = draggedId === node.id;
             const isDropTarget = dropTargetId === node.id;
-            
-            // This renderLayerItem function is assumed to be defined elsewhere
-            // For the purpose of this change, we'll inline the original JSX structure
-            // that was present in the document for a single node.
-            // If `renderLayerItem` is a separate function, it should be called here.
-            // Assuming the original JSX was meant to be directly inside the map:
+            const isClipped = node.clippingMask === true;
+
             return (
-              <div
-                key={node.id}
-                draggable={!editingId}
-                onDragStart={(e) => handleDragStart(e, node.id)}
-                onDragOver={(e) => handleDragOver(e, node.id)}
-                onDrop={(e) => handleDrop(e, node.id)}
-                onDragEnd={() => { setDraggedId(null); setDropTargetId(null); }}
-                style={{
-                  padding: "8px 12px",
-                  borderBottom: "1px solid #2a2a2a",
-                  backgroundColor: active ? '#1a73e8' : '#252525',
-                  cursor: editingId ? "text" : "grab",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  opacity: isDragging ? 0.5 : 1,
-                  borderTop: isDropTarget && dropPosition === 'before' ? '2px solid #1a73e8' : 'none',
-                  borderBottomWidth: isDropTarget && dropPosition === 'after' ? '2px' : '1px',
-                  borderBottomColor: isDropTarget && dropPosition === 'after' ? '#1a73e8' : '#2a2a2a',
-                  transition: 'background 0.15s ease-in-out'
-                }}
-                onClick={(e) => {
-                  if (!editingId) {
-                    toggleSelection(node.id, e.shiftKey);
-                  }
-                }}
-              >
-                {/* Visibility Toggle */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    updateNode(node.id, { visible: !node.visible }, { withHistory: true });
-                  }}
+              <React.Fragment key={node.id}>
+                {/* Divider line for Alt+Click clipping mask */}
+                {index > 0 && (
+                  <div
+                    onClick={(e) => handleDividerClick(e, node)}
+                    style={{
+                      height: '1px',
+                      backgroundColor: isClipped ? '#1a73e8' : '#2a2a2a',
+                      cursor: 'pointer',
+                      position: 'relative'
+                    }}
+                    title="Alt+Click to create/release clipping mask"
+                  />
+                )}
+                <div
+                  draggable={!editingId}
+                  onDragStart={(e) => handleDragStart(e, node.id)}
+                  onDragOver={(e) => handleDragOver(e, node.id)}
+                  onDrop={(e) => handleDrop(e, node.id)}
+                  onDragEnd={() => { setDraggedId(null); setDropTargetId(null); }}
+                  onContextMenu={(e) => handleContextMenu(e, node)}
                   style={{
-                    background: "none",
-                    border: "none",
-                    color: node.visible === false ? "#666" : (active ? "#fff" : "#9aa0a6"),
+                    padding: `6px 12px 6px ${12 + (depth + (isClipped ? 1 : 0)) * 16}px`,
+                    borderBottom: isClipped ? 'none' : "1px solid #2a2a2a",
+                    backgroundColor: active ? '#363636' : '#252525',
+                    borderLeft: active ? '2px solid #1a73e8' : '2px solid transparent',
                     cursor: "pointer",
-                    fontSize: "16px",
-                    padding: 0,
-                    width: "24px",
-                    flexShrink: 0
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    opacity: isDragging ? 0.5 : 1,
+                    borderTop: isDropTarget && dropPosition === 'before' ? '1px solid #1a73e8' : 'none',
+                    transition: 'background 0.1s'
                   }}
+                  onClick={(e) => toggleSelection(node.id, e.shiftKey)}
                 >
-                  {node.visible === false ? "👁️‍🗨️" : "👁️"}
-                </button>
+                  {/* Clipping mask indicator */}
+                  {isClipped && (
+                    <i 
+                      className="ri-arrow-right-down-line"
+                      style={{ color: '#1a73e8', fontSize: '12px', marginRight: '-4px' }}
+                      title="Clipping Mask"
+                    />
+                  )}
 
-                {/* Thumbnail */}
-                <div style={{
-                  width: '40px',
-                  height: '40px',
-                  backgroundColor: '#3a3a3a',
-                  borderRadius: '4px',
-                  border: '1px solid #4a4a4a',
-                  flexShrink: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '10px',
-                  overflow: 'hidden',
-                  color: '#9aa0a6'
-                }}>
-                  {node.type === 'image' ? '🖼️' : node.type === 'text' ? 'T' : '▭'}
-                </div>
+                  {node.type === 'group' ? (
+                    <i 
+                      className={isExpanded ? "ri-arrow-down-s-fill" : "ri-arrow-right-s-fill"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updateNode(node.id, { expanded: !isExpanded });
+                      }}
+                      style={{ color: '#9aa0a6', cursor: 'pointer', fontSize: '14px', width: '12px' }}
+                    />
+                  ) : (
+                    <div style={{ width: '12px' }} />
+                  )}
 
-                {/* Layer Name */}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{
-                    fontSize: '12px',
+                  <i 
+                    className={node.visible !== false ? "ri-eye-line" : "ri-eye-off-line"}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        // Toggle visibility: if currently false/hidden, make it true/visible, otherwise hide it
+                        const newVisibility = !(node.visible ?? true);
+                        updateNode(node.id, { visible: newVisibility }, { withHistory: true });
+                    }}
+                    style={{ 
+                        color: node.visible === false ? '#555' : (active ? '#fff' : '#9aa0a6'),
+                        fontSize: '14px',
+                        cursor: 'pointer'
+                    }}
+                  />
+
+                  <i className={
+                    node.type === 'group' ? (isExpanded ? "ri-folder-open-fill" : "ri-folder-fill") :
+                    node.type === 'text' ? "ri-text" :
+                    node.type === 'image' ? "ri-image-line" : "ri-shape-line"
+                  } style={{ 
+                    color: node.type === 'group' ? '#dcb67a' : (active ? '#fff' : '#9aa0a6'),
+                    fontSize: '16px'
+                  }} />
+
+                  <span style={{ 
+                    flex: 1, 
+                    fontSize: '11px', 
                     color: active ? '#fff' : '#e8eaed',
-                    fontWeight: active ? 600 : 400,
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis'
                   }}>
-                    {node.name || node.type}
-                  </div>
-                  <div style={{
-                    fontSize: '10px',
-                    color: active ? 'rgba(255,255,255,0.7)' : '#9aa0a6',
-                    marginTop: '2px'
-                  }}>
-                    {BLEND_MODE_LABELS[node.blendMode] || 'Normal'} • {Math.round((node.opacity ?? 1) * 100)}%
-                  </div>
+                    {node.name || (node.type.charAt(0).toUpperCase() + node.type.slice(1))}
+                  </span>
+
+                  <i 
+                    className={node.locked ? "ri-lock-fill" : "ri-lock-unlock-line"} 
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateNode(node.id, { locked: !node.locked }, { withHistory: true });
+                    }}
+                    style={{ 
+                      color: node.locked ? '#ffaa00' : '#444', 
+                      fontSize: '14px',
+                      cursor: 'pointer',
+                      display: node.locked || active ? 'block' : 'none' // Show if locked or on hover/active
+                    }} 
+                    title={node.locked ? "Unlock Layer" : "Lock Layer"}
+                  />
                 </div>
-
-                {/* Export Layer as PNG */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    exportLayerAsPng(node.id, stageRef, node.name || node.type);
-                  }}
-                  title="Export layer as PNG"
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "#666",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                    padding: 0,
-                    flexShrink: 0,
-                    marginRight: "4px"
-                  }}
-                >
-                  <i className="ri-download-2-line" style={{ fontSize: '14px' }} />
-                </button>
-
-                {/* Lock Toggle */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    updateNode(node.id, { locked: !node.locked }, { withHistory: true });
-                  }}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: node.locked ? "#ffaa00" : "#666",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                    padding: 0,
-                    flexShrink: 0
-                  }}
-                >
-                  {node.locked ? "🔒" : "🔓"}
-                </button>
-              </div>
+                {node.type === 'group' && isExpanded && children.slice().reverse().map((child, idx) => renderItem(child, depth + 1, idx))}
+              </React.Fragment>
             );
-          });
+          };
+
+          return rootNodes.slice().reverse().map((node, idx) => renderItem(node, 0, idx));
         })()}
       </div>
+
+      {/* Context Menu */}
+      {contextMenu && (
+        <div
+          style={{
+            position: 'fixed',
+            left: contextMenu.x,
+            top: contextMenu.y,
+            backgroundColor: '#2a2a2a',
+            border: '1px solid #444',
+            borderRadius: '4px',
+            padding: '4px 0',
+            zIndex: 10000,
+            minWidth: '180px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.5)'
+          }}
+        >
+          {contextMenu.node.clippingMask ? (
+            <div
+              onClick={() => {
+                releaseClippingMask(contextMenu.node.id);
+                setContextMenu(null);
+              }}
+              style={{
+                padding: '6px 12px',
+                fontSize: '11px',
+                color: '#e8eaed',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#363636'}
+              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            >
+              <i className="ri-arrow-go-back-line" />
+              Release Clipping Mask
+            </div>
+          ) : (
+            <div
+              onClick={() => {
+                createClippingMask(contextMenu.node.id);
+                setContextMenu(null);
+              }}
+              style={{
+                padding: '6px 12px',
+                fontSize: '11px',
+                color: '#e8eaed',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#363636'}
+              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            >
+              <i className="ri-scissors-cut-line" />
+              Create Clipping Mask
+            </div>
+          )}
+          
+          <div style={{ height: '1px', backgroundColor: '#444', margin: '4px 0' }} />
+
+          <div
+            onClick={() => {
+              updateNode(contextMenu.node.id, { locked: !contextMenu.node.locked }, { withHistory: true });
+              setContextMenu(null);
+            }}
+            style={{
+              padding: '6px 12px',
+              fontSize: '11px',
+              color: '#e8eaed',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#363636'}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+          >
+            <i className={contextMenu.node.locked ? "ri-lock-unlock-line" : "ri-lock-line"} />
+            {contextMenu.node.locked ? "Unlock Layer" : "Lock Layer"}
+          </div>
+          <div style={{ height: '1px', backgroundColor: '#444', margin: '4px 0' }} />
+          <div
+            onClick={() => {
+              duplicateLayer(contextMenu.node.id);
+              setContextMenu(null);
+            }}
+            style={{
+              padding: '6px 12px',
+              fontSize: '11px',
+              color: '#e8eaed',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#363636'}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+          >
+            <i className="ri-file-copy-line" />
+            Duplicate Layer
+          </div>
+          <div
+            onClick={() => {
+              exportLayerAsPng(contextMenu.node.id, stageRef, contextMenu.node.name);
+              setContextMenu(null);
+            }}
+            style={{
+              padding: '6px 12px',
+              fontSize: '11px',
+              color: '#e8eaed',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#363636'}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+          >
+            <i className="ri-download-line" />
+            Export as PNG
+          </div>
+          <div style={{ height: '1px', backgroundColor: '#444', margin: '4px 0' }} />
+          <div
+            onClick={() => {
+              removeNode(contextMenu.node.id);
+              setContextMenu(null);
+            }}
+            style={{
+              padding: '6px 12px',
+              fontSize: '11px',
+              color: '#ff6b6b',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#363636'}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+          >
+            <i className="ri-delete-bin-line" />
+            Delete Layer
+          </div>
+        </div>
+      )}
     </div>
   );
 }

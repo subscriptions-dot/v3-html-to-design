@@ -57,6 +57,27 @@ export class MoveTool {
     this.initialPositions.clear();
 
     if (this.autoSelect) {
+      // PRIORITY 1: Check if clicking inside ALREADY SELECTED layer (for drag)
+      // This allows dragging from empty/transparent space of a selected group/layer
+      if (!shiftKey && selectedIds && selectedIds.length > 0) {
+        // Check each selected layer
+        for (const id of selectedIds) {
+          let node = allNodes.find(n => n.id === id);
+          
+          // Fallback: if node not found in flat list, it might be a child not in the passed array?
+          // But editorStore.nodes IS flat. So this should be fine.
+          // However, let's ensure we check the hit on the *visible* geometry.
+          
+          if (node && !node.locked && node.visible !== false) {
+             // Calculate global bounds including parents
+             if (this.isPointInLayer(x, y, node, allNodes)) {
+                // Clicked inside a selected node's bounding box!
+                return { shouldSelect: false, layerId: id, isMultiSelect: false };
+             }
+          }
+        }
+      }
+
       // Find topmost layer or group under cursor
       const hitTarget = this.autoSelectMode === 'group' 
         ? this.findGroupAtPoint(x, y, layers, allNodes)
@@ -294,28 +315,51 @@ export class MoveTool {
     layerWidth = layer.width || layer.w || 0;
     layerHeight = layer.height || layer.h || 0;
     
-    if (layer.type === 'text' && !layerHeight) {
-      layerHeight = (layer.fontSize || 16) * (layer.lineHeight || 1.2);
+    if (layer.type === 'text') {
+      // For text layers, use stored height directly (htmlImport now sets correct DOM height)
+      // OR calculate fallback if no height is stored
+      // Note: We can't rely on newline count because imported HTML text has newlines stripped
+      if (!layerHeight) {
+        const fontSize = layer.fontSize || 16;
+        const lineHeight = layer.lineHeight || 1.2;
+        layerHeight = (fontSize * lineHeight) + 10;
+      }
+      // Always add some padding for better clickability
+      layerHeight = Math.max(layerHeight, 20);
     }
 
-    // Handle rotation
+    // Handle rotation - CRITICAL FIX: Use top-left pivot (0,0 in local space)
+    // Konva rotates around top-left by default, not center!
     if (layer.rotation && layer.rotation !== 0) {
-      const centerX = globalX + layerWidth / 2;
-      const centerY = globalY + layerHeight / 2;
-      const dx = x - centerX;
-      const dy = y - centerY;
+      // Calculate click point relative to layer's top-left (pivot point)
+      const dx = x - globalX;
+      const dy = y - globalY;
+      
+      // Rotate the click point back to the layer's local coordinate space
+      // Negative rotation because we're doing inverse transform
       const angle = -layer.rotation * Math.PI / 180;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      const localX = dx * cos - dy * sin + centerX;
-      const localY = dx * sin + dy * cos + centerY;
       
-      return localX >= globalX && localX <= globalX + layerWidth &&
-             localY >= globalY && localY <= globalY + layerHeight;
+      // Apply inverse rotation transformation with top-left pivot
+      const localX = dx * cos - dy * sin;
+      const localY = dx * sin + dy * cos;
+      
+      // Check if rotated point is within bounds (0,0 to width,height)
+      return localX >= 0 && localX <= layerWidth &&
+             localY >= 0 && localY <= layerHeight;
     }
 
-    return x >= globalX && x <= globalX + layerWidth &&
-           y >= globalY && y <= globalY + layerHeight;
+    // Respect hitStrokeWidth if present (expanded hitbox)
+    const padding = (layer.hitStrokeWidth || 0) / 2;
+    
+    // Bounds check with padding
+    const hit = x >= globalX - padding && 
+                x <= globalX + layerWidth + padding &&
+                y >= globalY - padding && 
+                y <= globalY + layerHeight + padding;
+    
+    return hit;
   }
 
   /**

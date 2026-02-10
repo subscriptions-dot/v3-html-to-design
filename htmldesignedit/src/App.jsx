@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from "react";
+import { logger } from "./utils/logger";
 import TopMenu from "./components/TopMenu";
 import Toolbar from "./components/Toolbar";
 import CanvasStage from "./components/CanvasStage";
@@ -15,6 +16,11 @@ import ShortcutsModal from "./components/ShortcutsModal";
 import TopOptionsBar from "./components/TopOptionsBar";
 import ToolOptionsBar from "./components/ToolOptionsBar";
 import AdjustmentsDialog from "./components/AdjustmentsDialog";
+import NewProjectDialog from "./components/NewProjectDialog";
+import ErrorBoundary from "./components/ErrorBoundary";
+import ToastContainer from "./components/ToastContainer";
+import { showToast } from "./components/toastService";
+import LoadingOverlay from "./components/LoadingOverlay";
 import { exportStageAsBlob, exportStageAsSVG, exportStageToPDF, downloadBlob } from "./io/exporters";
 import { useEditorStore } from "./store/editorStore";
 import { analyzeHtmlForWizard, importHtmlToNodes } from "./utils/htmlImport";
@@ -86,6 +92,10 @@ export default function App() {
   const pushHistory = useEditorStore((s) => s.pushHistory);
   const theme = useEditorStore((s) => s.theme);
   const { addNodes, setPage, clear } = useEditorStore();
+  
+  // Loading state for async operations
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState('Loading...');
 
   // Apply theme class to document
   useEffect(() => {
@@ -94,28 +104,69 @@ export default function App() {
 
   // Auto-save every 30 seconds
   useEffect(() => {
+    const AUTOSAVE_INTERVAL = 30000; // 30 seconds
+    const AUTOSAVE_KEY = 'htmleditor_autosave_project';
+    
     const autoSaveInterval = setInterval(() => {
-      const { autoSave, nodes } = useEditorStore.getState();
+      const { nodes } = useEditorStore.getState();
       if (nodes.length > 0) {
-        autoSave();
-        console.log('Auto-saved project');
-      }
-    }, 30000);
-    return () => clearInterval(autoSaveInterval);
-  }, []);
-
-  // Load auto-saved project on startup
-  useEffect(() => {
-    const { loadAutoSave, nodes } = useEditorStore.getState();
-    if (nodes.length === 0) {
-      const hasAutoSave = localStorage.getItem('webcanvas_autosave');
-      if (hasAutoSave) {
-        const shouldLoad = window.confirm('An auto-saved project was found. Would you like to restore it?');
-        if (shouldLoad) {
-          loadAutoSave();
+        const success = useEditorStore.getState().autoSave();
+        if (success) {
+          logger.info('Auto-saved project');
+        } else {
+          logger.warn('Auto-save failed - storage may be full');
         }
       }
-    }
+    }, AUTOSAVE_INTERVAL);
+    
+    return () => clearInterval(autoSaveInterval);
+  }, []);
+  
+  // Auto-recovery prompt on load (runs once on mount)
+  useEffect(() => {
+    const checkAutoSave = () => {
+      try {
+        const AUTOSAVE_KEY = 'htmleditor_autosave_project';
+        const AUTOSAVE_TIME_KEY = 'htmleditor_autosave_time';
+        const MAX_AGE = 24 * 60 * 60 * 1000; // 24 hours
+        
+        const lastSave = localStorage.getItem(AUTOSAVE_KEY);
+        const lastSaveTime = localStorage.getItem(AUTOSAVE_TIME_KEY);
+        
+        if (lastSave && lastSaveTime) {
+          const timeDiff = Date.now() - parseInt(lastSaveTime, 10);
+          const minutesAgo = Math.floor(timeDiff / 60000);
+          
+          // Only prompt if saved within last 24 hours
+          if (timeDiff < MAX_AGE) {
+            const shouldRestore = window.confirm(
+              `Found unsaved work from ${minutesAgo} minute${minutesAgo !== 1 ? 's' : ''} ago.\n\nWould you like to restore it?`
+            );
+            
+            if (shouldRestore) {
+              const data = JSON.parse(lastSave);
+              useEditorStore.setState({
+                nodes: data.nodes || [],
+                page: data.page || { width: 1080, height: 1350, background: '#F5F5EF' }
+              });
+              logger.info('Restored from auto-save');
+            } else {
+              // Clear auto-save if user declines
+              useEditorStore.getState().clearAutoSave();
+            }
+          } else {
+            // Clear old auto-save data
+            useEditorStore.getState().clearAutoSave();
+          }
+        }
+      } catch (error) {
+        logger.error('Auto-recovery failed:', error);
+      }
+    };
+    
+    // Run once on mount with slight delay
+    const timer = setTimeout(checkAutoSave, 500);
+    return () => clearTimeout(timer);
   }, []);
 
   // Wizard State for Drop
@@ -145,8 +196,15 @@ export default function App() {
     }));
   };
 
+  // Listen for storage quota errors
   useEffect(() => {
-    // pushHistory(); // Initial
+    const handleStorageQuota = () => {
+      showToast('Storage quota exceeded! Auto-save may not work. Please clear browser data.', 'error', 5000);
+      logger.error('Storage quota exceeded');
+    };
+    
+    window.addEventListener('storage-quota-exceeded', handleStorageQuota);
+    return () => window.removeEventListener('storage-quota-exceeded', handleStorageQuota);
   }, []);
 
   const handleDragOver = (e) => {
@@ -159,80 +217,43 @@ export default function App() {
     if (!file) return;
 
     if (file.type === "text/html" || file.name.endsWith(".html")) {
-      const text = await file.text();
-      setHtmlText(text);
-      const analyzed = await analyzeHtmlForWizard(text);
-      setWizDetected(analyzed.detected);
-      setWizState((s) => ({ ...s, customW: analyzed.detected.width, customH: analyzed.detected.height }));
-      setWizOpen(true);
+      setIsLoading(true);
+      setLoadingMessage('Analyzing HTML file...');
+      try {
+        const text = await file.text();
+        setHtmlText(text);
+        const analyzed = await analyzeHtmlForWizard(text);
+        setWizDetected(analyzed.detected);
+        setWizState((s) => ({ ...s, customW: analyzed.detected.width, customH: analyzed.detected.height }));
+        setWizOpen(true);
+      } catch (error) {
+        showToast('Failed to analyze HTML file', 'error');
+        logger.error('HTML analysis error:', error);
+      } finally {
+        setIsLoading(false);
+      }
       return;
     }
 
-    if (file.name.endsWith(".psd")) {
-       import('ag-psd').then(async (agPsd) => {
-           try {
-             const buffer = await file.arrayBuffer();
-             const psd = agPsd.readPsd(buffer);
-             
-             clear();
-             setPage({ width: psd.width, height: psd.height, background: "#ffffff" });
-             
-             const newNodes = [];
-             const traverseInfo = (children, parentId = null) => {
-                [...children].reverse().forEach((layer) => {
-                    if (layer.hidden) return;
-
-                    const id = nanoid();
-                    const common = {
-                        id,
-                        parentId,
-                        name: layer.name,
-                        visible: !layer.hidden,
-                        opacity: layer.opacity != null ? layer.opacity : 1,
-                        x: layer.left || 0,
-                        y: layer.top || 0,
-                        w: layer.width,
-                        h: layer.height,
-                        rotation: 0,
-                        locked: false,
-                    };
-
-if (layer.canvas) {
-                          common.type = 'image';
-                          common.src = layer.canvas.toDataURL();
-                      } else if (layer.text) {
-                          common.type = 'text';
-                          common.text = layer.text.text;
-                          common.fontSize = (layer.text.style?.fontSize) || 24;
-                          common.fill = layer.text.style?.fillColor ? 
-                               `rgba(${layer.text.style.fillColor.r}, ${layer.text.style.fillColor.g}, ${layer.text.style.fillColor.b}, ${layer.text.style.fillColor.a || 1})` : '#000000';
-                          common.fontFamily = layer.text.style?.font?.name || 'Arial';
-                          common.width = Math.max(layer.width || 200, common.text.length * common.fontSize * 0.6);
-                      } else {
-                         common.type = 'rect'; 
-                         common.fill = 'transparent';
-                    }
-                    
-                    if (layer.children) {
-                        common.type = 'group';
-                        newNodes.push(common);
-                        traverseInfo(layer.children, id);
-                    } else {
-                        newNodes.push(common);
-                    }
-                });
-            };
-            
-            if (psd.children) traverseInfo(psd.children);
-            else if (psd.canvas) traverseInfo([psd]);
-            
-            addNodes(newNodes);
-            pushHistory();
-           } catch(err) {
-               console.error("PSD Load Error", err);
-               alert("Failed to load PSD");
-           }
-       });
+    if (file.name.toLowerCase().endsWith('.psd')) {
+       setIsLoading(true);
+       setLoadingMessage('Importing PSD file...');
+       try {
+           logger.info("📄 Importing PSD via drag & drop...");
+           const { parsePsdToNodes } = await import("./utils/psdImport");
+           const result = await parsePsdToNodes(file);
+           
+           clear();
+           setPage({ width: result.width || 1080, height: result.height || 1350, background: "#ffffff" });
+           addNodes(result.nodes);
+           pushHistory();
+           showToast('PSD imported successfully!', 'success');
+       } catch (e) {
+           logger.error("PSD Load Error", e);
+           showToast('Failed to load PSD: ' + e.message, 'error');
+       } finally {
+           setIsLoading(false);
+       }
     }
   };
 
@@ -245,51 +266,48 @@ if (layer.canvas) {
         if(!file) return;
         
         if (file.name.endsWith(".html")) {
-          const text = await file.text();
-          setHtmlText(text);
-          const analyzed = await analyzeHtmlForWizard(text);
-          setWizDetected(analyzed.detected);
-          setWizState((s) => ({ ...s, customW: analyzed.detected.width, customH: analyzed.detected.height }));
-          setWizOpen(true);
-        } else if (file.name.endsWith(".psd")) {
-            import('ag-psd').then(async (agPsd) => {
-                const buffer = await file.arrayBuffer();
-                const psd = agPsd.readPsd(buffer);
-                clear();
-                setPage({ width: psd.width, height: psd.height, background: "#ffffff" });
-                const newNodes = [];
-                const traverseInfo = (children, parentId = null) => {
-                    [...children].reverse().forEach((layer) => {
-                        if (layer.hidden) return;
-                        const id = nanoid();
-                        const common = {
-                            id, parentId, name: layer.name,
-                            visible: !layer.hidden, opacity: layer.opacity != null ? layer.opacity : 1,
-                            x: layer.left || 0, y: layer.top || 0,
-                            w: layer.width, h: layer.height, rotation: 0, locked: false,
-                        };
-if (layer.canvas) {
-                              common.type = 'image'; common.src = layer.canvas.toDataURL();
-                          } else if (layer.text) {
-                              common.type = 'text'; common.text = layer.text.text;
-                              common.fontSize = (layer.text.style?.fontSize) || 24;
-                              common.fill = layer.text.style?.fillColor ? `rgba(${layer.text.style.fillColor.r}, ${layer.text.style.fillColor.g}, ${layer.text.style.fillColor.b}, 1)` : '#000000';
-                              common.fontFamily = layer.text.style?.font?.name || 'Arial';
-                              common.width = Math.max(layer.width || 200, common.text.length * common.fontSize * 0.6);
-                          } else { common.type = 'rect'; common.fill = 'transparent'; }
-                        
-                        if (layer.children) {
-                            common.type = 'group'; newNodes.push(common);
-                            traverseInfo(layer.children, id);
-                        } else { newNodes.push(common); }
-                    });
-                };
-                if (psd.children) traverseInfo(psd.children);
-                else if (psd.canvas) traverseInfo([psd]);
+          setIsLoading(true);
+          setLoadingMessage('Analyzing HTML file...');
+          try {
+            const text = await file.text();
+            setHtmlText(text);
+            const analyzed = await analyzeHtmlForWizard(text);
+            setWizDetected(analyzed.detected);
+            setWizState((s) => ({ ...s, customW: analyzed.detected.width, customH: analyzed.detected.height }));
+            setWizOpen(true);
+          } catch (error) {
+            showToast('Failed to analyze HTML file', 'error');
+            logger.error('HTML analysis error:', error);
+          } finally {
+            setIsLoading(false);
+          }
+        } else if (file.name.toLowerCase().endsWith('.psd')) {
+            setIsLoading(true);
+            setLoadingMessage('Importing PSD file...');
+            try {
+                logger.info("📄 Importing PSD via menu...");
+                const { parsePsdToNodes } = await import("./utils/psdImport");
+                const result = await parsePsdToNodes(file);
                 
-                addNodes(newNodes);
+                clear();
+                setPage({ width: result.width || 1080, height: result.height || 1350, background: "#ffffff" });
+                addNodes(result.nodes);
                 pushHistory();
-            });
+                showToast('PSD imported successfully!', 'success');
+                
+                setTimeout(() => {
+                    window.dispatchEvent(new Event('resize'));
+                    const visualNodes = result.nodes.filter(n => !n.locked && n.visible);
+                    if (visualNodes.length > 0) {
+                        useEditorStore.getState().setSelected(visualNodes[visualNodes.length-1].id);
+                    }
+                }, 100);
+            } catch (err) {
+                logger.error("PSD Load Error", err);
+                showToast('Failed to load PSD: ' + err.message, 'error');
+            } finally {
+                setIsLoading(false);
+            }
         }
      };
      input.click();
@@ -297,21 +315,32 @@ if (layer.canvas) {
   
   const finishImport = async () => {
     setWizOpen(false);
-    clear(); 
-    if(wizDetected) {
-        setPage({ width: wizState.customW, height: wizState.customH, background: "#ffffff" });
+    setIsLoading(true);
+    setLoadingMessage('Importing HTML design...');
+    
+    try {
+      clear(); 
+      if(wizDetected) {
+          setPage({ width: wizState.customW, height: wizState.customH, background: "#ffffff" });
+      }
+      const { nodes } = await importHtmlToNodes(htmlText, wizState);
+      addNodes(nodes);
+      pushHistory();
+      showToast('HTML imported successfully!', 'success');
+      
+      setTimeout(() => {
+          window.dispatchEvent(new Event('resize'));
+          const visualNodes = nodes.filter(n => !n.locked && n.visible);
+          if (visualNodes.length > 0) {
+              useEditorStore.getState().setSelected(visualNodes[visualNodes.length-1].id);
+          }
+      }, 100);
+    } catch (error) {
+      showToast('Failed to import HTML: ' + error.message, 'error');
+      logger.error('HTML import error:', error);
+    } finally {
+      setIsLoading(false);
     }
-    const { nodes } = await importHtmlToNodes(htmlText, wizState);
-    addNodes(nodes);
-    pushHistory();
-    setTimeout(() => {
-        window.dispatchEvent(new Event('resize'));
-        // Auto-select first visual layer to populate properties
-        const visualNodes = nodes.filter(n => !n.locked && n.visible);
-        if (visualNodes.length > 0) {
-            useEditorStore.getState().setSelected(visualNodes[visualNodes.length-1].id);
-        }
-    }, 100);
   };
 
   const handleExport = async (format) => {
@@ -321,6 +350,9 @@ if (layer.canvas) {
     const { nodes, page } = useEditorStore.getState();
     const fileName = `design.${format}`;
 
+    setIsLoading(true);
+    setLoadingMessage(`Exporting as ${format.toUpperCase()}...`);
+    
     try {
         if (format === 'png' || format === 'jpg') {
             const blob = await exportStageAsBlob(stage, { format, pixelRatio: 2 });
@@ -331,9 +363,12 @@ if (layer.canvas) {
         } else if (format === 'pdf') {
             await exportStageToPDF(stage, { nodes, page, fileName });
         }
+        showToast(`Exported as ${format.toUpperCase()} successfully!`, 'success');
     } catch (error) {
-        console.error("Export failed:", error);
-        alert("Export failed. See console for details.");
+        logger.error("Export failed:", error);
+        showToast('Export failed: ' + error.message, 'error');
+    } finally {
+        setIsLoading(false);
     }
   };
 
@@ -363,7 +398,9 @@ if (layer.canvas) {
               center={
               <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
                   <ToolOptionsBar />
-                  <CanvasStage stageRef={stageRef} />
+                  <ErrorBoundary>
+                    <CanvasStage stageRef={stageRef} />
+                  </ErrorBoundary>
                   <StatusBar />
               </div>
               }
@@ -396,6 +433,12 @@ if (layer.canvas) {
             onClose={() => setActiveAdjustment(null)} 
         />
       )}
+      
+      {/* Toast Notifications */}
+      <ToastContainer />
+      
+      {/* Loading Overlay */}
+      <LoadingOverlay show={isLoading} message={loadingMessage} />
     </div>
   );
 }

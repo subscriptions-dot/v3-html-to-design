@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 
 export default function Toolbar() {
-  const { activeTool, setActiveTool, activeColor, setActiveColor, backgroundColor, setBackgroundColor, theme, toggleTheme } = useEditorStore();
+  const { activeTool, setActiveTool, activeColor, setActiveColor, recentColors, backgroundColor, setBackgroundColor, theme, toggleTheme } = useEditorStore();
   const [hoveredTool, setHoveredTool] = useState(null);
   const [expandedGroup, setExpandedGroup] = useState(null);
 
@@ -428,6 +428,78 @@ export default function Toolbar() {
                 borderRadius: '1px',
                 cursor: 'pointer'
               }}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Quick Color Picker Section */}
+      <div style={{
+        marginTop: 'auto',
+        padding: '12px 8px',
+        borderTop: '1px solid #333'
+      }}>
+        {/* Active Color Display */}
+        <div style={{ 
+          display: 'flex', 
+          gap: '6px', 
+          marginBottom: '8px',
+          alignItems: 'center'
+        }}>
+          <input
+            type="color"
+            value={activeColor}
+            onChange={(e) => setActiveColor(e.target.value)}
+            style={{
+              width: '32px',
+              height: '32px',
+              border: '2px solid #555',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              backgroundColor: 'transparent'
+            }}
+            title="Foreground Color"
+          />
+          <input
+            type="color"
+            value={backgroundColor}
+            onChange={(e) => setBackgroundColor(e.target.value)}
+            style={{
+              width: '32px',
+              height: '32px',
+              border: '2px solid #555',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              backgroundColor: 'transparent'
+            }}
+            title="Background Color"
+          />
+        </div>
+
+        {/* Recent Colors Palette */}
+        <div style={{ fontSize: '9px', color: '#888', marginBottom: '4px' }}>RECENT</div>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(5, 1fr)',
+          gap: '4px'
+        }}>
+          {recentColors.slice(0, 10).map((color, i) => (
+            <div
+              key={i}
+              onClick={() => setActiveColor(color)}
+              style={{
+                width: '20px',
+                height: '20px',
+                backgroundColor: color,
+                border: activeColor === color ? '2px solid #fff' : '1px solid #444',
+                borderRadius: '3px',
+                cursor: 'pointer',
+                transition: 'transform 0.1s',
+                boxShadow: activeColor === color ? '0 0 4px rgba(255,255,255,0.5)' : 'none'
+              }}
+              onMouseEnter={(e) => e.target.style.transform = 'scale(1.1)'}
+              onMouseLeave={(e) => e.target.style.transform = 'scale(1)'}
+              title={color}
             />
           ))}
         </div>

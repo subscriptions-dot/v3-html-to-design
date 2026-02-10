@@ -23,6 +23,29 @@ async function fetchIconSVG(iconClass) {
   return null;
 }
 
+function parseAndSanitizeSvg(svgText, doc, win) {
+  const parser = new win.DOMParser();
+  const parsed = parser.parseFromString(svgText, "image/svg+xml");
+  const sourceSvg = parsed.querySelector("svg");
+  if (!sourceSvg) return null;
+
+  sourceSvg.querySelectorAll("script, foreignObject").forEach((el) => el.remove());
+  [sourceSvg, ...sourceSvg.querySelectorAll("*")].forEach((el) => {
+    Array.from(el.attributes).forEach((attr) => {
+      const name = attr.name.toLowerCase();
+      const value = (attr.value || "").trim().toLowerCase();
+      if (name.startsWith("on")) {
+        el.removeAttribute(attr.name);
+      }
+      if ((name === "href" || name === "xlink:href") && value.startsWith("javascript:")) {
+        el.removeAttribute(attr.name);
+      }
+    });
+  });
+
+  return doc.importNode(sourceSvg, true);
+}
+
 // Helper: Convert icon fonts to SVG in DOM (mutates DOM)
 // Must be called BEFORE the main element walk
 async function convertIconsToSVGInDOM(doc, win) {
@@ -39,10 +62,7 @@ async function convertIconsToSVGInDOM(doc, win) {
       const { svgText, iconName } = result;
       const cs = win.getComputedStyle(iconEl);
       
-      // Parse SVG text into DOM element
-      const temp = doc.createElement('div');
-      temp.innerHTML = svgText;
-      const svg = temp.querySelector('svg');
+      const svg = parseAndSanitizeSvg(svgText, doc, win);
       
       if (svg) {
         // Get computed color (handle 'currentColor')

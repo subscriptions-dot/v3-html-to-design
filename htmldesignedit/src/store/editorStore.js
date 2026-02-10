@@ -41,7 +41,11 @@ export const useEditorStore = create((set, get) => ({
   
   // Active Color (for Eyedropper and color picker)
   activeColor: '#000000',
-  setActiveColor: (color) => set({ activeColor: color }),
+  recentColors: ['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff'], // Default colors
+  setActiveColor: (color) => set((state) => ({ 
+    activeColor: color,
+    recentColors: [color, ...state.recentColors.filter(c => c !== color)].slice(0, 10)
+  })),
   
   // Background Color (for tools)
   backgroundColor: '#ffffff',
@@ -57,6 +61,10 @@ export const useEditorStore = create((set, get) => ({
   theme: 'dark',
   toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
   setTheme: (theme) => set({ theme }),
+  
+  // Canvas Background Mode
+  canvasBgMode: 'dark', // 'light' | 'dark' | 'grid'
+  setCanvasBgMode: (mode) => set({ canvasBgMode: mode }),
 
   // Magic Wand / Selection Tool Options
   magicWandTolerance: 32,
@@ -362,6 +370,65 @@ export const useEditorStore = create((set, get) => ({
           : n
       ),
     }));
+  },
+
+  // ---- Clipping Masks ----
+  createClippingMask: (layerId) => {
+    const { nodes } = get();
+    const layerIndex = nodes.findIndex(n => n.id === layerId);
+    
+    if (layerIndex <= 0) {
+      console.warn('Cannot create clipping mask: no layer below');
+      return;
+    }
+
+    // The layer below becomes the base
+    const baseLayer = nodes[layerIndex - 1];
+    
+    // Don't allow clipping to another clipped layer
+    if (baseLayer.clippingMask) {
+      console.warn('Cannot clip to a clipped layer');
+      return;
+    }
+
+    set((s) => ({
+      nodes: s.nodes.map((n) => 
+        n.id === layerId ? { ...n, clippingMask: true } : n
+      ),
+    }));
+    get().pushHistory();
+  },
+
+  releaseClippingMask: (layerId) => {
+    const { nodes } = get();
+    const layerIndex = nodes.findIndex(n => n.id === layerId);
+    
+    if (layerIndex === -1) return;
+
+    // Release this layer and all layers above it that are clipped
+    const updatedNodes = nodes.map((n, idx) => {
+      if (idx >= layerIndex && n.clippingMask) {
+        const { clippingMask, ...rest } = n;
+        return rest;
+      }
+      return n;
+    });
+
+    set({ nodes: updatedNodes });
+    get().pushHistory();
+  },
+
+  toggleClippingMask: (layerId) => {
+    const { nodes } = get();
+    const layer = nodes.find(n => n.id === layerId);
+    
+    if (!layer) return;
+
+    if (layer.clippingMask) {
+      get().releaseClippingMask(layerId);
+    } else {
+      get().createClippingMask(layerId);
+    }
   },
 
   // ---- Copy/Paste/Duplicate ----
@@ -696,22 +763,33 @@ export const useEditorStore = create((set, get) => ({
   },
 
   // ---- Auto-save to localStorage ----
-  autoSaveKey: 'webcanvas_autosave',
-  
   autoSave: () => {
     const projectData = get().saveProject();
     try {
-      localStorage.setItem(get().autoSaveKey, JSON.stringify(projectData));
+      // Import STORAGE_KEYS at top of file
+      const AUTOSAVE_KEY = 'htmleditor_autosave_project';
+      const AUTOSAVE_TIME_KEY = 'htmleditor_autosave_time';
+      
+      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(projectData));
+      localStorage.setItem(AUTOSAVE_TIME_KEY, Date.now().toString());
       return true;
     } catch (e) {
       console.error('Auto-save failed:', e);
+      // Check if it's a quota error
+      if (e.name === 'QuotaExceededError') {
+        // Notify user through a potential callback or event
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('storage-quota-exceeded'));
+        }
+      }
       return false;
     }
   },
 
   loadAutoSave: () => {
     try {
-      const saved = localStorage.getItem(get().autoSaveKey);
+      const AUTOSAVE_KEY = 'htmleditor_autosave_project';
+      const saved = localStorage.getItem(AUTOSAVE_KEY);
       if (saved) {
         const data = JSON.parse(saved);
         return get().loadProject(data);
@@ -723,7 +801,10 @@ export const useEditorStore = create((set, get) => ({
   },
 
   clearAutoSave: () => {
-    localStorage.removeItem(get().autoSaveKey);
+    const AUTOSAVE_KEY = 'htmleditor_autosave_project';
+    const AUTOSAVE_TIME_KEY = 'htmleditor_autosave_time';
+    localStorage.removeItem(AUTOSAVE_KEY);
+    localStorage.removeItem(AUTOSAVE_TIME_KEY);
   },
 
   // ---- Flip Transform ----

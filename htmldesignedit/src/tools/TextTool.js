@@ -73,18 +73,58 @@ export class TextTool {
   isPointInLayer(x, y, layer) {
     if (layer.type !== 'text') return false;
 
-    // Get layer bounds
-    const layerLeft = layer.x;
-    const layerTop = layer.y;
-    const layerRight = layer.x + (layer.width || 100);
-    const layerBottom = layer.y + (layer.fontSize || 20);
+    // Get layer bounds with better calculation
+    const layerX = layer.x || 0;
+    const layerY = layer.y || 0;
+    
+    // Calculate bounds with padding for better clickability
+    const fontSize = layer.fontSize || 16;
+    const lineHeight = layer.lineHeight || 1.2;
+    const text = layer.text || '';
+    
+    // Count actual number of lines
+    const lineCount = text.split('\n').length;
+    
+    // Calculate height based on line count
+    const calculatedHeight = fontSize * lineHeight * lineCount;
+    
+    const layerWidth = layer.width || 200;
+    
+    // CRITICAL: For multi-line text, always use calculated height for hit detection
+    // The stored height from import might be wrong (too small)
+    let layerHeight = layer.height || calculatedHeight;
+    if (lineCount > 1) {
+      layerHeight = Math.max(layerHeight, calculatedHeight);
+    }
+    
+    const padding = 8; // Clickability padding
+    
+    // Handle rotation if present
+    if (layer.rotation && layer.rotation !== 0) {
+      const centerX = layerX + layerWidth / 2;
+      const centerY = layerY + layerHeight / 2;
+      const dx = x - centerX;
+      const dy = y - centerY;
+      
+      // Rotate point back to unrotated coordinate space
+      const angle = -layer.rotation * Math.PI / 180;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const localX = dx * cos - dy * sin + centerX;
+      const localY = dx * sin + dy * cos + centerY;
+      
+      return localX >= (layerX - padding) && 
+             localX <= (layerX + layerWidth + padding) &&
+             localY >= (layerY - padding) && 
+             localY <= (layerY + layerHeight + padding);
+    }
 
-    // Simple AABB collision detection
+    // Simple AABB collision detection with padding
     return (
-      x >= layerLeft &&
-      x <= layerRight &&
-      y >= layerTop &&
-      y <= layerBottom
+      x >= (layerX - padding) &&
+      x <= (layerX + layerWidth + padding) &&
+      y >= (layerY - padding) &&
+      y <= (layerY + layerHeight + padding)
     );
   }
 

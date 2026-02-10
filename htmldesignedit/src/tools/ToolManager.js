@@ -74,7 +74,7 @@ export class ToolManager {
           );
 
       case 'magic-wand':
-      case 'quick-select':
+      case 'quick-select': {
         // Get image data from canvas
         const imageData = this.getCanvasImageData(canvasState);
         this.selectionMask = tool.createSelection(imageData, x, y, {
@@ -83,6 +83,7 @@ export class ToolManager {
           antiAlias: tool.antiAlias
         });
         return { selection: this.selectionMask };
+      }
 
       case 'polygon':
         tool.addPoint(x, y);
@@ -101,10 +102,11 @@ export class ToolManager {
         tool.setStart(x, y);
         return { gradientStart: { x, y } };
 
-      case 'paint-bucket':
-        const bucketImageData = this.getCanvasImageData(canvasState);
+      case 'paint-bucket': {
+        // const bucketImageData = this.getCanvasImageData(canvasState); // unused
         tool.fill(canvasState.ctx, x, y);
         return { filled: true };
+      }
 
       case 'brush':
         tool.resetStroke();
@@ -280,14 +282,16 @@ export class ToolManager {
       case 'smooth':
         SelectionModifications.smooth(this.selectionMask, width, height, params.iterations);
         break;
-      case 'grow':
+      case 'grow': {
         const imageData = this.getCanvasImageData(canvasState);
         this.selectionMask = SelectionModifications.grow(this.selectionMask, imageData, params.tolerance);
         break;
-      case 'similar':
+      }
+      case 'similar': {
         const imgData = this.getCanvasImageData(canvasState);
         this.selectionMask = SelectionModifications.similar(this.selectionMask, imgData, params.tolerance);
         break;
+      }
       case 'invert':
         this.selectionMask = SelectionModifications.invert(this.selectionMask);
         break;

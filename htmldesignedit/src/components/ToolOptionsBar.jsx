@@ -137,11 +137,44 @@ export default function ToolOptionsBar() {
     </div>
   );
 
+  const { 
+    autoSelect, setAutoSelect,
+    autoSelectMode, setAutoSelectMode 
+  } = useEditorStore();
+
   const renderSelectOptions = () => (
     <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-      <span style={{ fontSize: '12px', color: colors.text }}>
-        <i className="ri-cursor-fill" style={{ marginRight: 6 }} />
-        Move / Select Tool - Click to select, drag to move layers
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.text, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={autoSelect}
+            onChange={(e) => setAutoSelect(e.target.checked)}
+            style={{ cursor: 'pointer' }}
+          />
+          Auto-Select:
+        </label>
+        <select
+          value={autoSelectMode}
+          onChange={(e) => setAutoSelectMode(e.target.value)}
+          style={{
+            padding: '2px 4px',
+            backgroundColor: isDark ? '#2a2a2a' : '#fff',
+            color: colors.text,
+            border: `1px solid ${colors.border}`,
+            borderRadius: '4px',
+            fontSize: '11px',
+            cursor: 'pointer',
+            outline: 'none'
+          }}
+        >
+          <option value="layer">Layer</option>
+          <option value="group">Group</option>
+        </select>
+      </div>
+      <div style={{ width: '1px', height: '16px', backgroundColor: colors.border }} />
+      <span style={{ fontSize: '12px', color: colors.text, opacity: 0.8 }}>
+        Click to select, drag to move
       </span>
     </div>
   );

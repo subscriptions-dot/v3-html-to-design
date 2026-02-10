@@ -39,7 +39,8 @@ export default function TopMenu({ onImport, onExport, panelVisibility = {}, onTo
       }},
       { divider: true },
       { label: 'Save Project', shortcut: 'Ctrl+S', action: () => useEditorStore.getState().exportProjectToFile() },
-      { label: 'Save as PSD', action: () => console.log('Save as PSD') },
+      // TODO: Implement PSD export functionality
+      // { label: 'Save as PSD', action: () => console.log('Save as PSD') },
       { divider: true },
       { label: 'Export as PNG', action: () => onExport && onExport('png') },
       { label: 'Export as JPG', action: () => onExport && onExport('jpg') },

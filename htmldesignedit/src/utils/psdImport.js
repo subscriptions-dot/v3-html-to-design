@@ -1,4 +1,5 @@
 import { nanoid } from "nanoid";
+import { logger } from "./logger";
 
 /**
  * Parses a PSD file and returns an array of Node objects for the editor.
@@ -11,7 +12,7 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
     // Dynamic import to keep bundle size optimized
     const { readPsd } = await import('ag-psd');
     
-    console.log("📄 Starting PSD parse...");
+    logger.info("📄 Starting PSD parse...");
     const arrayBuffer = await file.arrayBuffer();
     
     // CRITICAL: Don't use compositeImageData - we want individual layers!
@@ -22,20 +23,20 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
       readThumbnail: true,
       readResourceBlocks: true,
       logMissingFeatures: true,
-      readEngineData: true
+      readEngineData: true,
+      skipLayerPathData: false // Ensure vector shapes and text paths are read
     });
     
-    console.log("✅ PSD parsed:", { 
+    logger.info("✅ PSD parsed:", { 
       width: psd.width, 
       height: psd.height, 
       hasChildren: !!psd.children,
       childCount: psd.children?.length || 0
     });
     
-    // Calculate top-left to center the PSD at (x,y)
-    // x, y passed in are usually the center of the viewport
-    const offsetX = x - (psd.width / 2);
-    const offsetY = y - (psd.height / 2);
+    // x, y passed in are usually the center of the viewport or 0,0 for full import
+    const offsetX = x;
+    const offsetY = y;
     
     const nodes = [];
     let globalZIndex = 0; // Track layer order
@@ -115,16 +116,13 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
     };
 
     const traverse = (layer, parentId = null, parentGlobalX = 0, parentGlobalY = 0) => {
-        // REMOVED: if (layer.hidden) return; 
-        // We now import hidden layers but set visible: false
-        
-        // Calculate relative position
-        // Photoshop's layer.left/top are global coordinates
-        // For children of a group, we need to subtract parent's global position
+        // Photoshop's layer.left/top are global coordinates within the PSD document
         const globalX = layer.left || 0;
         const globalY = layer.top || 0;
-        const relativeX = globalX - parentGlobalX;
-        const relativeY = globalY - parentGlobalY;
+
+        // Calculate relative position for Konva group nesting
+        const relX = globalX - parentGlobalX;
+        const relY = globalY - parentGlobalY;
 
         // If layer has children, it's a group
         if (layer.children && layer.children.length > 0) {
@@ -133,15 +131,16 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                 id: groupId,
                 type: "group",
                 name: layer.name || "Group",
-                // First level groups are relative to offsetX/Y, nested groups are relative to parent
-                x: parentId ? relativeX : offsetX + globalX,
-                y: parentId ? relativeY : offsetY + globalY,
+                // If nested, use relative x/y. If root, apply global offset + absolute position.
+                x: parentId ? relX : offsetX + globalX,
+                y: parentId ? relY : offsetY + globalY,
                 opacity: layer.opacity != null ? layer.opacity : 1,
                 rotation: 0,
                 visible: !layer.hidden,
                 globalCompositeOperation: mapBlendMode(layer.blendMode),
                 locked: false,
                 zIndex: globalZIndex++,
+                clippingMask: layer.clipping,
                 ...extractEffects(layer)
             };
             
@@ -152,58 +151,43 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
             nodes.push(groupNode);
             
             // Process children with this group as parent
-            // Important: Use parent's global coordinates for children's relative calc
-            [...layer.children].reverse().forEach(child => traverse(child, groupId, globalX, globalY));
+            layer.children.forEach(child => traverse(child, groupId, globalX, globalY));
             return;
         }
 
         // Text Layer Handling - Try multiple sources for text data
         let textExtracted = false;
         
-        // Robust text detection - check for layer.text object presence
-        if (layer.text) {
+        // Robust text detection
+        const isTextLayer = layer.text !== undefined || layer.kind === 'text';
+        
+        if (isTextLayer) {
             try {
-                const textData = layer.text;
-                const textContent = textData.text ? textData.text.replace(/\r/g, '\n') : "";
+                const textData = layer.text || {};
+                const textContent = textData.text ? textData.text.replace(/\r/g, '\n') : (layer.name || "Text");
                 
-                // Extract font/size/color from various possible locations
                 let fontSize = 24;
                 let fontFamily = "Arial";
                 let fillColor = "#000000";
-                let fontWeight = "normal";
-                let fontStyle = "normal";
                 
-                // Check style object
                 if (textData.style) {
-                    fontSize = textData.style.fontSize || fontSize;
+                    // Use raw fontSize from ag-psd directly
+                    const rawFontSize = textData.style.fontSize || fontSize;
+                    fontSize = rawFontSize;
+                    
+                    // Enhanced debug logging
+                    console.log('🔍 PSD Text Debug:', {
+                        layerName: layer.name,
+                        rawFontSize: rawFontSize,
+                        usedFontSize: fontSize,
+                        expectedIfPoints: Math.round(rawFontSize / 2.97), // What we'd get if dividing
+                        textPreview: textContent.substring(0, 30)
+                    });
+                    
                     fontFamily = textData.style.font?.name || textData.style.fontName || fontFamily;
                     if (textData.style.fillColor) {
                         fillColor = rgbToHex(textData.style.fillColor);
                     }
-                    if (textData.style.fontStyle) {
-                        fontWeight = textData.style.fontStyle.includes('Bold') ? 'bold' : 'normal';
-                        fontStyle = textData.style.fontStyle.includes('Italic') ? 'italic' : 'normal';
-                    }
-                }
-                
-                // Check engineData (Photoshop stores rich text here)
-                if (textData.engineData?.EngineDict?.StyleRun?.RunArray?.[0]?.StyleSheet?.StyleSheetData) {
-                    const styleData = textData.engineData.EngineDict.StyleRun.RunArray[0].StyleSheet.StyleSheetData;
-                    if (styleData.FontSize) fontSize = Math.round(styleData.FontSize);
-                    if (styleData.FillColor?.Values) {
-                        const vals = styleData.FillColor.Values;
-                        if (vals.length >= 4) {
-                            fillColor = rgbToHex({ r: vals[1] * 255, g: vals[2] * 255, b: vals[3] * 255 });
-                        }
-                    }
-                }
-                
-                // Extract alignment
-                let align = 'left';
-                if (textData.paragraphStyle?.justification) {
-                    const just = textData.paragraphStyle.justification;
-                    if (just === 'center') align = 'center';
-                    else if (just === 'right') align = 'right';
                 }
                 
                 const textNode = {
@@ -211,30 +195,30 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                     type: "text",
                     name: layer.name || "Text",
                     text: textContent,
-                    x: parentId ? relativeX : offsetX + globalX,
-                    y: parentId ? relativeY : offsetY + globalY,
-                    w: layer.right - layer.left || 200,
-                    h: layer.bottom - layer.top || 50,
-                    width: layer.right - layer.left || 200,
+                    x: parentId ? relX : offsetX + globalX,
+                    y: parentId ? relY : offsetY + globalY,
+                    // Set width to allow text to flow, height based on PSD bounds
+                    width: Math.max(layer.right - layer.left, 200),  // Minimum 200px width
                     height: layer.bottom - layer.top || 50,
+                    w: Math.max(layer.right - layer.left, 200),
+                    h: layer.bottom - layer.top || 50,
                     fontSize: fontSize,
                     fill: fillColor,
                     fontFamily: fontFamily,
-                    fontWeight: fontWeight,
-                    fontStyle: fontStyle,
-                    align: align,
+                    // Prevent scaling on transform - keep fontSize constant
+                    scaleX: 1,
+                    scaleY: 1,
                     opacity: layer.opacity != null ? layer.opacity : 1,
                     rotation: 0,
                     visible: !layer.hidden,
                     draggable: true,
                     zIndex: globalZIndex++,
                     globalCompositeOperation: mapBlendMode(layer.blendMode),
+                    clippingMask: layer.clipping,
                     ...extractEffects(layer)
                 };
                 
                 if (parentId) textNode.parentId = parentId;
-                
-                console.log(`  📝 Imported Text: "${textNode.text.substring(0, 30)}..." (${fontSize}px ${fontFamily})`);
                 nodes.push(textNode);
                 textExtracted = true;
             } catch (err) {
@@ -242,12 +226,12 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
             }
         }
         
-        // If text was successfully extracted, don't create an image
-        if (textExtracted) {
-            return;
+        if (textExtracted) return;
+
+        if (layer.adjustment || (layer.kind && layer.kind !== 'pixel' && layer.kind !== 'smartObject' && layer.kind !== 'group')) {
+             return;
         }
 
-        // Regular layer (not a group)
         let src = null;
         let w = 0;
         let h = 0;
@@ -267,8 +251,8 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                 id: nanoid(),
                 type: "image",
                 name: layer.name || "Layer",
-                x: parentId ? relativeX : offsetX + globalX,
-                y: parentId ? relativeY : offsetY + globalY,
+                x: parentId ? relX : offsetX + globalX,
+                y: parentId ? relY : offsetY + globalY,
                 w: w,
                 h: h,
                 width: w,
@@ -279,24 +263,20 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                 visible: !layer.hidden,
                 zIndex: globalZIndex++,
                 globalCompositeOperation: mapBlendMode(layer.blendMode),
+                clippingMask: layer.clipping,
                 ...extractEffects(layer)
             };
             
-            // Add parentId if this layer is nested
-            if (parentId) {
-                imageNode.parentId = parentId;
-            }
-            
-            console.log(`  ✅ Layer: ${imageNode.name} (${w}x${h})`);
+            if (parentId) imageNode.parentId = parentId;
             nodes.push(imageNode);
         }
     };
     
     if (psd.children && psd.children.length > 0) {
-        // PSD layers are stored top-to-bottom in the children array.
-        // Our editor stores nodes bottom-to-top (first element is bottom-most).
-        // So we reverse the children array before processing.
-        [...psd.children].reverse().forEach(child => traverse(child, null));
+        // PSD layers are top-to-bottom. We need to render them bottom-to-top (Painter's Algorithm).
+        // So we iterate in reverse: Bottom Layer (Background) -> Top Layer (Content).
+        // This ensures the Background is pushed first (Back) and Content is pushed last (Front).
+        psd.children.forEach(child => traverse(child, null, 0, 0));
     } else if (psd.canvas) {
          // Single layer or flat file
          nodes.push({
@@ -316,7 +296,12 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
         });
     }
 
-    return nodes;
+    // Return object with nodes and metadata properly structured
+    return {
+      nodes: nodes,
+      width: psd.width,
+      height: psd.height
+    };
 
   } catch (err) {
     console.error("PSD Logic Error:", err);

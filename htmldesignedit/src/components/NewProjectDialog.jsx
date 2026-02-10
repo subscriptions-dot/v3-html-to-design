@@ -1,69 +1,6 @@
 import React, { useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
-
-// Preset templates organized by category
-const TEMPLATES = {
-  Social: [
-    { name: 'FB Page Cover', width: 1640, height: 664, unit: 'px' },
-    { name: 'FB Event Image', width: 1920, height: 1080, unit: 'px' },
-    { name: 'FB Group Header', width: 1640, height: 856, unit: 'px' },
-    { name: 'Instagram', width: 1080, height: 1080, unit: 'px' },
-    { name: 'Insta Story', width: 1080, height: 1920, unit: 'px' },
-    { name: 'Insta Portrait', width: 1080, height: 1350, unit: 'px' },
-    { name: 'Youtube Thumbnail', width: 1280, height: 720, unit: 'px' },
-    { name: 'Youtube Profile', width: 800, height: 800, unit: 'px' },
-    { name: 'Youtube Cover', width: 2560, height: 1440, unit: 'px' },
-    { name: 'Twitter Profile', width: 400, height: 400, unit: 'px' },
-    { name: 'Twitter Header', width: 1500, height: 500, unit: 'px' },
-  ],
-  Print: [
-    { name: 'A3', width: 297, height: 420, unit: 'mm' },
-    { name: 'A4', width: 210, height: 297, unit: 'mm' },
-    { name: 'A5', width: 148, height: 210, unit: 'mm' },
-    { name: 'A6', width: 105, height: 148, unit: 'mm' },
-    { name: 'B3', width: 353, height: 500, unit: 'mm' },
-    { name: 'B4', width: 250, height: 353, unit: 'mm' },
-    { name: 'B5', width: 176, height: 250, unit: 'mm' },
-    { name: 'Letter', width: 8.5, height: 11, unit: 'in' },
-    { name: 'Ledger', width: 11, height: 17, unit: 'in' },
-    { name: 'Business Card', width: 3.5, height: 2, unit: 'in' },
-  ],
-  Photo: [
-    { name: 'Wallet', width: 2, height: 3, unit: 'in' },
-    { name: 'Enprint', width: 3.5, height: 5, unit: 'in' },
-    { name: '5 x 7 in', width: 5, height: 7, unit: 'in' },
-    { name: '8 x 12 in', width: 8, height: 12, unit: 'in' },
-    { name: '12 x 18 in', width: 12, height: 18, unit: 'in' },
-    { name: '16 x 24 in', width: 16, height: 24, unit: 'in' },
-    { name: '20 x 30 in', width: 20, height: 30, unit: 'in' },
-    { name: '24 x 36 in', width: 24, height: 36, unit: 'in' },
-  ],
-  Screen: [
-    { name: 'HD', width: 1920, height: 1080, unit: 'px' },
-    { name: '4K UHD', width: 3840, height: 2160, unit: 'px' },
-    { name: '1080p', width: 1920, height: 1080, unit: 'px' },
-    { name: '720p', width: 1280, height: 720, unit: 'px' },
-  ],
-  Mobile: [
-    { name: 'iPhone 14 Pro', width: 1179, height: 2556, unit: 'px' },
-    { name: 'iPad Pro', width: 2048, height: 2732, unit: 'px' },
-    { name: 'Android', width: 1080, height: 1920, unit: 'px' },
-  ],
-  Ads: [
-    { name: 'Small Square', width: 200, height: 200, unit: 'px' },
-    { name: 'Square', width: 250, height: 250, unit: 'px' },
-    { name: 'Medium Rect', width: 300, height: 250, unit: 'px' },
-    { name: 'Large Rect', width: 336, height: 280, unit: 'px' },
-    { name: 'Mobile Leaderboard', width: 320, height: 50, unit: 'px' },
-    { name: 'Large Mobile', width: 320, height: 100, unit: 'px' },
-    { name: 'Banner', width: 468, height: 60, unit: 'px' },
-    { name: 'Leaderboard', width: 728, height: 90, unit: 'px' },
-    { name: 'Large Leaderboard', width: 970, height: 90, unit: 'px' },
-    { name: 'Billboard', width: 970, height: 250, unit: 'px' },
-    { name: 'Vertical Rect', width: 240, height: 400, unit: 'px' },
-    { name: 'Skyscraper', width: 120, height: 600, unit: 'px' },
-  ],
-};
+import { TEMPLATES, createProjectFromTemplate } from '../utils/templates';
 
 // Convert units to pixels for canvas
 const convertToPixels = (value, unit, dpi = 72) => {
@@ -94,6 +31,12 @@ export default function NewProjectDialog({ onClose }) {
   };
 
   const handleCreate = () => {
+    // Validate dimensions
+    if (!width || !height || width < 1 || height < 1 || width > 10000 || height > 10000) {
+      alert('Canvas dimensions must be between 1 and 10000 pixels.');
+      return;
+    }
+    
     createNewProject(width, height, background, name);
     onClose();
   };
@@ -163,7 +106,7 @@ export default function NewProjectDialog({ onClose }) {
           {/* Template Grid */}
           <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
-              {TEMPLATES[activeTab].map((template) => {
+              {TEMPLATES[activeTab]?.templates?.map((template) => {
                 const aspectRatio = template.width / template.height;
                 const isWide = aspectRatio > 1.5;
                 const isTall = aspectRatio < 0.7;
@@ -182,8 +125,14 @@ export default function NewProjectDialog({ onClose }) {
 
                 return (
                   <div
-                    key={template.name}
-                    onClick={() => handleTemplateClick(template)}
+                    key={template.id}
+                    onClick={() => {
+                      const config = createProjectFromTemplate(template.id);
+                      if (config) {
+                        createNewProject(config.width, config.height, config.background);
+                        onClose();
+                      }
+                    }}
                     style={{
                       cursor: 'pointer',
                       display: 'flex',
@@ -200,12 +149,18 @@ export default function NewProjectDialog({ onClose }) {
                         background: '#1a1a1a',
                         borderRadius: 4,
                         transition: 'all 0.2s',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '32px'
                       }}
-                    />
+                    >
+                      {template.icon}
+                    </div>
                     <div style={{ textAlign: 'center' }}>
                       <div style={{ fontSize: 11, color: '#ddd', fontWeight: 500 }}>{template.name}</div>
                       <div style={{ fontSize: 10, color: '#888' }}>
-                        {template.width} x {template.height} {template.unit}
+                        {template.width} × {template.height} px
                       </div>
                     </div>
                   </div>
@@ -244,8 +199,17 @@ export default function NewProjectDialog({ onClose }) {
               <label style={{ display: 'block', fontSize: 11, color: '#999', marginBottom: 4 }}>Width</label>
               <input
                 type="number"
+                min="1"
+                max="10000"
                 value={width}
-                onChange={(e) => setWidth(Number(e.target.value))}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!isNaN(val) && val >= 1 && val <= 10000) {
+                    setWidth(val);
+                  } else if (e.target.value === '') {
+                    setWidth(1);
+                  }
+                }}
                 style={{
                   width: '100%',
                   padding: '8px 10px',
@@ -261,8 +225,17 @@ export default function NewProjectDialog({ onClose }) {
               <label style={{ display: 'block', fontSize: 11, color: '#999', marginBottom: 4 }}>Height</label>
               <input
                 type="number"
+                min="1"
+                max="10000"
                 value={height}
-                onChange={(e) => setHeight(Number(e.target.value))}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!isNaN(val) && val >= 1 && val <= 10000) {
+                    setHeight(val);
+                  } else if (e.target.value === '') {
+                    setHeight(1);
+                  }
+                }}
                 style={{
                   width: '100%',
                   padding: '8px 10px',

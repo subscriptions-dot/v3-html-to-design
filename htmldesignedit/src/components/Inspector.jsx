@@ -96,7 +96,6 @@ const Row = ({ children, style }) => (
 export default function Inspector() {
   const { nodes, selectedIds, updateNode, alignNodes, distributeNodes } = useEditorStore();
   const n = selectedIds.length === 1 ? nodes.find((x) => x.id === selectedIds[0]) : null;
-  const hasSelection = selectedIds.length >= 1;
   const hasMultiSelection = selectedIds.length >= 2;
   const canDistribute = selectedIds.length >= 3;
 
@@ -185,12 +184,8 @@ export default function Inspector() {
           </Row>
         </Section>
 
-        {/* GROUP 2: TYPOGRAPHY (Conditional) */}
-        {n.type === "text" && (
-           <Section title="Typography">
-              <TextPropertiesPanel node={n} updateNode={updateNode} />
-           </Section>
-        )}
+        {/* Typography controls removed - available in TEXT tab only */}
+
 
         {/* GROUP 3: APPEARANCE (Fill, Stroke, Radius) */}
         <Section title="Appearance">

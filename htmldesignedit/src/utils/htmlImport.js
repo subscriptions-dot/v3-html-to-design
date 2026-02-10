@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import { toPng } from "html-to-image";
+import { logger } from "./logger";
 
 const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "META", "LINK", "HEAD", "TITLE", "NOSCRIPT"]);
 
@@ -46,13 +47,36 @@ async function fetchIconSVG(iconClass) {
     });
     if (response.ok) {
       const svgText = await response.text();
-      console.log(`  ✅ Fetched icon: ${iconName}`);
+      logger.log(`  ✅ Fetched icon: ${iconName}`);
       return svgText;
     }
   } catch (err) {
-    console.warn(`  ⚠️ Failed to fetch icon: ${iconName}`, err.message);
+    logger.warn(`  ⚠️ Failed to fetch icon: ${iconName}`, err.message);
   }
   return null;
+}
+
+function parseAndSanitizeSvg(svgText, doc, win) {
+  const parser = new win.DOMParser();
+  const parsed = parser.parseFromString(svgText, "image/svg+xml");
+  const sourceSvg = parsed.querySelector("svg");
+  if (!sourceSvg) return null;
+
+  sourceSvg.querySelectorAll("script, foreignObject").forEach((el) => el.remove());
+  [sourceSvg, ...sourceSvg.querySelectorAll("*")].forEach((el) => {
+    Array.from(el.attributes).forEach((attr) => {
+      const name = attr.name.toLowerCase();
+      const value = (attr.value || "").trim().toLowerCase();
+      if (name.startsWith("on")) {
+        el.removeAttribute(attr.name);
+      }
+      if ((name === "href" || name === "xlink:href") && value.startsWith("javascript:")) {
+        el.removeAttribute(attr.name);
+      }
+    });
+  });
+
+  return doc.importNode(sourceSvg, true);
 }
 
 /**
@@ -60,7 +84,7 @@ async function fetchIconSVG(iconClass) {
  */
 async function convertIconsToSVG(doc, win) {
   const iconElements = doc.querySelectorAll('[class*="ri-"]');
-  console.log(`🔍 Found ${iconElements.length} icon elements`);
+  logger.log(`🔍 Found ${iconElements.length} icon elements`);
   
   let converted = 0;
   for (const iconEl of iconElements) {
@@ -69,10 +93,7 @@ async function convertIconsToSVG(doc, win) {
     
     const svgText = await fetchIconSVG(iconClass);
     if (svgText) {
-      // Create temporary container to parse SVG
-      const temp = doc.createElement('div');
-      temp.innerHTML = svgText;
-      const svg = temp.querySelector('svg');
+      const svg = parseAndSanitizeSvg(svgText, doc, win);
       
       if (svg) {
         // Copy computed styles to SVG (use iframe window)
@@ -109,7 +130,7 @@ async function convertIconsToSVG(doc, win) {
     }
   }
   
-  console.log(`✅ Converted ${converted}/${iconElements.length} icons to SVG`);
+  logger.log(`✅ Converted ${converted}/${iconElements.length} icons to SVG`);
   return converted;
 }
 
@@ -124,14 +145,14 @@ async function rasterizeElement(doc, elOrSelector, width, height) {
     : elOrSelector;
     
   if (!el) {
-    console.warn(`Rasterize failed: element not found`);
+    logger.warn(`Rasterize failed: element not found`);
     return null;
   }
 
   const name = el.className ? el.className.split(' ')[0] : el.tagName;
   
   try {
-     console.log(`📸 Rasterizing: ${name}...`);
+     logger.log(`📸 Rasterizing: ${name}...`);
      const pngPromise = toPng(el, {
         width, height,
         pixelRatio: 2, // Higher quality for blur effects
@@ -146,10 +167,10 @@ async function rasterizeElement(doc, elOrSelector, width, height) {
      );
 
      const dataUrl = await Promise.race([pngPromise, timeoutPromise]);
-     console.log(`✅ Rasterized ${name} - ${dataUrl.length} bytes`);
+     logger.log(`✅ Rasterized ${name} - ${dataUrl.length} bytes`);
      return dataUrl;
   } catch (err) {
-     console.warn(`⚠️ Rasterize failed for ${name}:`, err.message);
+     logger.warn(`⚠️ Rasterize failed for ${name}:`, err.message);
      return null;
   }
 }
@@ -255,7 +276,7 @@ function detectArtboard(doc, win) {
   // If body has explicit pixel dimensions (not 100% or auto), use those
   if (bodyWidth > 0 && bodyHeight > 0 && 
       !bodyStyle.width.includes('%') && !bodyStyle.height.includes('%')) {
-    console.log(`🎯 Using body CSS dimensions: ${bodyWidth}x${bodyHeight}`);
+    logger.log(`🎯 Using body CSS dimensions: ${bodyWidth}x${bodyHeight}`);
     return { width: Math.round(bodyWidth), height: Math.round(bodyHeight), minX: 0, minY: 0 };
   }
   
@@ -279,7 +300,7 @@ function detectArtboard(doc, win) {
         !wStyle.width.includes('%') && !wStyle.height.includes('%')) {
       // Get the wrapper's position in the viewport (important when centered via flexbox)
       const wRect = wrapper.getBoundingClientRect();
-      console.log(`🎯 Using wrapper '${wrapper.className || wrapper.tagName}' dimensions: ${wWidth}x${wHeight} at (${wRect.left}, ${wRect.top})`);
+      logger.log(`🎯 Using wrapper '${wrapper.className || wrapper.tagName}' dimensions: ${wWidth}x${wHeight} at (${wRect.left}, ${wRect.top})`);
       return { 
         width: Math.round(wWidth), 
         height: Math.round(wHeight), 
@@ -462,26 +483,38 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
        blendMode = cs.mixBlendMode;
     }
 
-    if (w < 1 || h < 1) continue;
-
+    // Common properties for all nodes
     const commonProps = {
-      opacity: isNaN(parseFloat(cs.opacity)) ? 1 : parseFloat(cs.opacity),
+      draggable: true,
       rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      opacity: parseFloat(cs.opacity || "1"),
+      listening: true, // Ensure it can catch events
+      perfectDrawEnabled: false, // Performance optimization
+      hitStrokeWidth: 10, // Easier selection for thin items
       locked: false, 
       visible: true,
       blurRadius,
       globalCompositeOperation: blendMode,
     };
+    
+    // Ensure minimum dimensions for hit detection
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
 
     if (tag === "IMG") {
       const src = el.getAttribute("src");
       if (src) {
+        // Use display dimensions from getBoundingClientRect
+        // These already account for CSS styling (object-fit, transforms, etc.)
         out.push({
           id: "img-" + nanoid(6),
           type: "image", name: "Image",
           x, y, w, h,
           src,
-          ...commonProps
+          ...commonProps,
+          hitStrokeWidth: 20, // Extra hitbox for images
         });
       }
       continue;
@@ -517,7 +550,7 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
          fill: fillColor,
          ...commonProps
        });
-       console.log(`  ✅ Extracted icon at (${x},${y}) size ${w}x${h}`);
+       logger.log(`  ✅ Extracted icon at (${x},${y}) size ${w}x${h}`);
        continue;
     }
 
@@ -535,7 +568,9 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
 
     if (directText.length > 0) {
        const lineH = (parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.2)) / (parseFloat(cs.fontSize) || 16) || 1.2;
-       const textHeight = Math.max(10, Math.round(fontSize * lineH * 1.2));
+       // CRITICAL FIX: Use actual DOM bounding box height (h) instead of calculated single-line height
+       // This ensures multi-line text has correct hitbox covering all lines
+       const textHeight = Math.max(h, fontSize * lineH);
 
        const textNode = {
          id: "txt-" + nanoid(6),
@@ -602,7 +637,8 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
         }
     }
 
-    if (hasBgColor || hasGradient || hasBorder) {
+    // Add rect for background/border
+    if (hasBgColor || hasGradient || hasBorder || (directText.length === 0 && isVisible(el, win))) {
        // Calculate border-radius correctly (handle percentage values like "50%")
        let borderRadius = 0;
        const brValue = cs.borderRadius;
@@ -625,8 +661,6 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
          type: isCircle ? "ellipse" : "rect",
          name: isCircle ? "Circle" : "Block",
          x, y, w, h,
-         stroke: hasBorder ? borderCol : null,
-         strokeWidth: hasBorder ? (parseFloat(cs.borderWidth) || 0) * scale : 0,
          radius: isCircle ? 0 : borderRadius, // Ellipse doesn't need radius
          ...commonProps
        };
@@ -638,8 +672,14 @@ function extractNodes(doc, win, bounds, page, fitMode, includeBg = true) {
        } else if (hasBgColor) {
          node.fill = parseColor(bg);
        } else {
-         // Border-only element (no fill)
-         node.fill = "transparent";
+         // Border-only element (no fill) or element with no visual fill/border but content
+         node.fill = "rgba(0,0,0,0)"; // Transparent fill for hit detection
+       }
+
+       if (hasBorder) {
+         node.stroke = borderCol;
+         node.strokeWidth = (parseFloat(cs.borderWidth) || 0) * scale;
+         node.strokeScaleEnabled = false; // Don't scale border width
        }
 
        if (directText.length > 0) {
@@ -681,7 +721,7 @@ function buildIFrame(html, viewportW = 1080, viewportH = 1350) {
       // Inject Fonts or scripts if needed?
       
       await new Promise(r => setTimeout(r, 2000)); // Wait 2s for CDN fonts (e.g., Remix Icons)
-      try { await doc.fonts?.ready; } catch{}
+      try { await doc.fonts?.ready; } catch (e) { /* ignore errors */ }
       await new Promise(r => setTimeout(r, 500)); // Extra buffer for slow CDN
       
       resolve({ iframe, doc, win });
@@ -704,7 +744,7 @@ export async function analyzeHtmlForWizard(html, probeViewport = { w: 1200, h: 1
 }
 
 export async function importHtmlToNodes(html, options) {
-  console.log("🟢 importHtmlToNodes START", options);
+  logger.log("🟢 importHtmlToNodes START", options);
   
   const {
     viewportW, viewportH,
@@ -714,21 +754,21 @@ export async function importHtmlToNodes(html, options) {
     inlineImages = true,
   } = options;
 
-  console.log("🟡 Building iframe...");
+  logger.log("🟡 Building iframe...");
   const { iframe, doc, win } = await buildIFrame(html, viewportW, viewportH);
-  console.log("✅ Iframe built");
+  logger.log("✅ Iframe built");
   
   // Re-detect with official viewport to be safe
-  console.log("🟡 Detecting artboard...");
+  logger.log("🟡 Detecting artboard...");
   const bounds = detectArtboard(doc, win); 
-  console.log("✅ Artboard detected:", bounds);
+  logger.log("✅ Artboard detected:", bounds);
   
   // Capture dimensions needed for rasterization
   const captureW = bounds.width;
   const captureH = bounds.height;
 
   // Convert icon fonts to SVG before rasterization
-  console.log("🔄 Converting icon fonts to SVG...");
+  logger.log("🔄 Converting icon fonts to SVG...");
   await convertIconsToSVG(doc, win);
 
   // Helper: Toggle text visibility
@@ -764,7 +804,7 @@ export async function importHtmlToNodes(html, options) {
 
   // STRATEGY 1: DISABLED - Full body capture creates non-editable single image
   // Instead, we use selective rasterization (Strategy 2) for complex backgrounds only
-  console.log("🔵 Skipping full body capture to preserve editable layers");
+  logger.log("🔵 Skipping full body capture to preserve editable layers");
   let fullBodyCapture = null;
   
   /* DISABLED - Creates single non-editable image
@@ -792,10 +832,10 @@ export async function importHtmlToNodes(html, options) {
         locked: true, visible: true,
         zIndex: -1000
       };
-      console.log("  ✅ Full body captured successfully!");
+      logger.log("  ✅ Full body captured successfully!");
     }
   } catch (err) {
-    console.warn("  ⚠️ Full body capture failed, using hybrid approach", err.message);
+    logger.warn("  ⚠️ Full body capture failed, using hybrid approach", err.message);
   }
   */
 
@@ -803,7 +843,7 @@ export async function importHtmlToNodes(html, options) {
   // Instead of hardcoding class names, intelligently detect elements that need rasterization
   // based on their CSS properties (blur, complex gradients, backdrop-filter, etc.)
   
-  console.log("🔵 Scanning for complex visual elements...");
+  logger.log("🔵 Scanning for complex visual elements...");
   const bgRasterNodes = [];
   const page = { width: pageW, height: pageH };
   
@@ -813,7 +853,7 @@ export async function importHtmlToNodes(html, options) {
     // (Both font icons and converted SVGs)
     const hasIcons = el.querySelector('i[class*="ri-"]') !== null || el.querySelector('svg') !== null;
     if (hasIcons) {
-      console.log(`  🚫 Skipping rasterization (contains icons): ${el.tagName}.${el.className || '(no class)'}`);
+      logger.log(`  🚫 Skipping rasterization (contains icons): ${el.tagName}.${el.className || '(no class)'}`);
       return false;
     }
     
@@ -895,13 +935,13 @@ export async function importHtmlToNodes(html, options) {
       const isNested = elementsToRasterize.some(parent => parent.contains(el));
       if (!isNested) {
         elementsToRasterize.push(el);
-        console.log(`  � Marked for rasterization: ${el.tagName}.${el.className || '(no class)'}`);
+        logger.log(`  � Marked for rasterization: ${el.tagName}.${el.className || '(no class)'}`);
       }
     }
   }
   
   // Rasterize identified elements
-  console.log(`🔵 Rasterizing ${elementsToRasterize.length} complex elements...`);
+  logger.log(`🔵 Rasterizing ${elementsToRasterize.length} complex elements...`);
   for (const el of elementsToRasterize) {
     try {
       // Get element's actual bounding rect for proper sizing
@@ -918,7 +958,7 @@ export async function importHtmlToNodes(html, options) {
       const iconStates = [];
       
       if (icons.length > 0) {
-        console.log(`  🎭 Temporarily hiding ${icons.length} icons for clean container rasterization`);
+        logger.log(`  🎭 Temporarily hiding ${icons.length} icons for clean container rasterization`);
         icons.forEach(icon => {
           iconStates.push({
             element: icon,
@@ -938,7 +978,7 @@ export async function importHtmlToNodes(html, options) {
       
       // Restore icons immediately
       if (iconStates.length > 0) {
-        console.log(`  🎭 Restoring ${iconStates.length} icons`);
+        logger.log(`  🎭 Restoring ${iconStates.length} icons`);
         iconStates.forEach(state => {
           state.element.style.display = state.originalDisplay;
           state.element.style.visibility = state.originalVisibility;
@@ -960,28 +1000,28 @@ export async function importHtmlToNodes(html, options) {
           zIndex: -500
         });
         
-        console.log(`  ✅ Rasterized: ${el.tagName}.${el.className || '(no class)'} at (${elX.toFixed(0)},${elY.toFixed(0)}) ${elW.toFixed(0)}x${elH.toFixed(0)}`);
+        logger.log(`  ✅ Rasterized: ${el.tagName}.${el.className || '(no class)'} at (${elX.toFixed(0)},${elY.toFixed(0)}) ${elW.toFixed(0)}x${elH.toFixed(0)}`);
         
         // DON'T remove element if it contains icons - they need to be extracted separately
         if (icons.length === 0) {
           el.remove(); // Remove from DOM to prevent duplicate extraction
         } else {
-          console.log(`  ⚠️ Keeping element in DOM (contains ${icons.length} icons for separate extraction)`);
+          logger.log(`  ⚠️ Keeping element in DOM (contains ${icons.length} icons for separate extraction)`);
         }
       }
     } catch (err) {
-      console.warn(`  ⚠️ Failed to rasterize ${el.tagName}:`, err.message);
+      logger.warn(`  ⚠️ Failed to rasterize ${el.tagName}:`, err.message);
     }
   }
-  console.log("🔵 Rasterization complete. Captured", bgRasterNodes.length, "layers");
+  logger.log("🔵 Rasterization complete. Captured", bgRasterNodes.length, "layers");
 
-  console.log("🟡 Extracting nodes...");
+  logger.log("🟡 Extracting nodes...");
   let nodes = extractNodes(doc, win, bounds, page, fitMode, fullBodyCapture ? false : includeBg);
-  console.log("✅ Nodes extracted:", nodes.length);
+  logger.log("✅ Nodes extracted:", nodes.length);
 
   // Add Full Body Capture if available (best quality)
   if (fullBodyCapture) {
-    console.log("🎨 Using full body capture as background");
+    logger.log("🎨 Using full body capture as background");
     nodes.unshift(fullBodyCapture);
   } 
   // Otherwise add Raster nodes at bottom (just above Page BG)
@@ -994,21 +1034,21 @@ export async function importHtmlToNodes(html, options) {
     }
   }
 
-  console.log("🟡 Inlining images:", inlineImages);
+  logger.log("🟡 Inlining images:", inlineImages);
   if (inlineImages) {
     const imageNodes = nodes.filter((n) => n.type === "image" && !n.name.startsWith("Raster FX"));
-    console.log("  → Found", imageNodes.length, "images to inline");
+    logger.log("  → Found", imageNodes.length, "images to inline");
     for (const im of imageNodes) {
-      console.log("  → Inlining:", im.src.substring(0, 50));
+      logger.log("  → Inlining:", im.src.substring(0, 50));
       im.src = await imgToDataURL(im.src);
     }
   }
-  console.log("✅ Images inlined");
+  logger.log("✅ Images inlined");
 
-  console.log("🟡 Cleaning up iframe");
+  logger.log("🟡 Cleaning up iframe");
   document.body.removeChild(iframe);
-  console.log("✅ Cleanup done");
+  logger.log("✅ Cleanup done");
   
-  console.log("🟢 importHtmlToNodes COMPLETE");
+  logger.log("🟢 importHtmlToNodes COMPLETE");
   return { nodes, detected: { width: bounds.width, height: bounds.height } };
 }

@@ -216,10 +216,10 @@ export default function TextFormattingPanel() {
           </div>
         </div>
 
-        {/* Text Style (Bold/Italic) */}
+        {/* Text Style (Bold/Italic/Underline/Strikethrough) */}
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666', marginBottom: 6 }}>Text Style</div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               onClick={toggleBold}
               style={{
@@ -254,10 +254,46 @@ export default function TextFormattingPanel() {
             >
               I
             </button>
+            <button
+              onClick={() => updateText({ textDecoration: selectedNode.textDecoration === 'underline' ? '' : 'underline' })}
+              style={{
+                flex: 1,
+                padding: '8px',
+                backgroundColor: selectedNode.textDecoration === 'underline' ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f5f5f5'),
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
+                borderRadius: '4px',
+                color: selectedNode.textDecoration === 'underline' ? '#ffffff' : (isDark ? '#e8eaed' : '#1a1a1a'),
+                fontSize: '14px',
+                textDecoration: 'underline',
+                cursor: 'pointer',
+                transition: 'background 0.2s'
+              }}
+              title="Underline"
+            >
+              U
+            </button>
+            <button
+              onClick={() => updateText({ textDecoration: selectedNode.textDecoration === 'line-through' ? '' : 'line-through' })}
+              style={{
+                flex: 1,
+                padding: '8px',
+                backgroundColor: selectedNode.textDecoration === 'line-through' ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f5f5f5'),
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
+                borderRadius: '4px',
+                color: selectedNode.textDecoration === 'line-through' ? '#ffffff' : (isDark ? '#e8eaed' : '#1a1a1a'),
+                fontSize: '14px',
+                textDecoration: 'line-through',
+                cursor: 'pointer',
+                transition: 'background 0.2s'
+              }}
+              title="Strikethrough"
+            >
+              S
+            </button>
           </div>
         </div>
 
-        {/* Text Alignment */}
+        {/* Text Alignment (Left/Center/Right/Justify) */}
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 11, color: isDark ? '#9aa0a6' : '#666666', marginBottom: 6 }}>Text Alignment</div>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -331,6 +367,30 @@ export default function TextFormattingPanel() {
                 <rect x="4" y="3" width="10" height="1.5"/>
                 <rect x="2" y="7" width="12" height="1.5"/>
                 <rect x="6" y="11" width="8" height="1.5"/>
+              </svg>
+            </button>
+            <button
+              onClick={() => updateText({ align: 'justify' })}
+              style={{
+                flex: 1,
+                padding: '8px',
+                backgroundColor: align === 'justify' ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f5f5f5'),
+                border: `1px solid ${isDark ? '#4a4a4a' : '#d0d0d0'}`,
+                borderRadius: '4px',
+                color: align === 'justify' ? '#ffffff' : (isDark ? '#e8eaed' : '#1a1a1a'),
+                fontSize: '12px',
+                cursor: 'pointer',
+                transition: 'background 0.2s',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+              title="Justify"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="2" y="3" width="12" height="1.5"/>
+                <rect x="2" y="7" width="12" height="1.5"/>
+                <rect x="2" y="11" width="12" height="1.5"/>
               </svg>
             </button>
           </div>

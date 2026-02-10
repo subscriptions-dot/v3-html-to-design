@@ -2,6 +2,8 @@
  * Convert SVG data URL to PNG data URL
  * (For better Illustrator compatibility)
  */
+import { nodeToSVGElement } from './svgExporter.js';
+
 async function svgDataUrlToPng(svgDataUrl, width, height) {
   return new Promise((resolve) => {
     const img = new Image();
