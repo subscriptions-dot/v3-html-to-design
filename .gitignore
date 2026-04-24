@@ -1,0 +1,7 @@
+# Local large exports/assets
+zipFile.zip
+*.psd
+*.psb
+
+# macOS
+.DS_Store
