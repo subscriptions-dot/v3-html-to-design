@@ -43,3 +43,4 @@ backend/weights/
 *.njsproj
 *.sln
 *.sw?
+upload_to_github.sh
