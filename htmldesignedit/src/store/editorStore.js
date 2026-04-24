@@ -1,16 +1,224 @@
 import { create } from "zustand";
+import { nanoid } from "nanoid";
+import { STORAGE_KEYS } from "../constants";
+import { logger } from "../utils/logger";
+import { db } from "../utils/db";
 
-const uid = () => Math.random().toString(36).slice(2, 10);
+const TEXT_INLINE_STYLE_KEYS = new Set([
+  "fill",
+  "fontFamily",
+  "fontSize",
+  "fontWeight",
+  "fontStyle",
+  "textDecoration",
+  "lineHeight",
+  "letterSpacing",
+]);
 
 export const useEditorStore = create((set, get) => ({
   page: { width: 1080, height: 1350, background: "#F5F5EF" },
   nodes: [],
-  selectedIds: [], // Changed from selectedId to support multi-select
-  clipboard: null, // For copy/paste
+  selectedIds: [], 
+  clipboard: null,
+  isProjectLoaded: false,
+  errorLogs: [], // Persistent error logs for debugging
+  
+  logError: (msg, detail = null) => {
+    const log = { 
+      id: nanoid(),
+      time: new Date().toISOString(),
+      msg: String(msg),
+      detail: detail ? JSON.stringify(detail) : null
+    };
+    set(s => ({ errorLogs: [...s.errorLogs.slice(-50), log] }));
+    console.error("[LumixAI Error]", msg, detail);
+  },
 
   setPage: (patch) => set((s) => ({ page: { ...s.page, ...patch } })),
   setNodes: (nodes) => set({ nodes }),
-  addNodes: (nodes) =>
+  addNodes: (newNodes, opts = { withHistory: true }) => {
+    set((s) => ({ 
+      nodes: [...s.nodes, ...newNodes],
+      selectedIds: newNodes.length === 1 ? [newNodes[0].id] : s.selectedIds 
+    }));
+    if (opts.withHistory) get().pushHistory();
+  },
+
+  // Centralized creation helpers
+  addTextLayer: (text = 'Double-click to edit', initialProps = {}) => {
+    const { page, addNodes } = get();
+    const id = `text_${Date.now()}`;
+    const newNode = {
+      id,
+      type: 'text',
+      text,
+      x: page.width / 2 - 100,
+      y: page.height / 2 - 20,
+      w: 200,
+      h: 40,
+      fontSize: 40,
+      fill: '#000000',
+      fontFamily: 'Outfit',
+      align: 'center',
+      visible: true,
+      ...initialProps
+    };
+    addNodes([newNode]);
+    return id;
+  },
+
+  addShapeLayer: (type = 'rect', initialProps = {}) => {
+    const { page, addNodes } = get();
+    const id = `${type}_${Date.now()}`;
+    const newNode = {
+      id,
+      type: type,
+      x: page.width / 2 - 50,
+      y: page.height / 2 - 50,
+      w: 100,
+      h: 100,
+      fill: '#3b82f6',
+      visible: true,
+      ...initialProps
+    };
+    addNodes([newNode]);
+    return id;
+  },
+
+  /**
+   * Convert one or more selected layers into a Smart Object — a non-destructive
+   * linked layer that stores the original source data. Transforms, filters and
+   * effects applied to the Smart Object don't modify the source, so you can
+   * always "reset to source" later.
+   *
+   * Usage: smart-object (stores original src / points / text), appears as a
+   * special layer. If multiple layers selected, they are first rasterized into
+   * a single image smart object.
+   */
+  convertToSmartObject: async (ids = null, stage = null) => {
+    const { nodes, selectedIds, updateNode } = get();
+    const targetIds = ids && ids.length ? ids : selectedIds;
+    if (!targetIds || !targetIds.length) return null;
+
+    if (targetIds.length === 1) {
+      const n = nodes.find(x => x.id === targetIds[0]);
+      if (!n) return null;
+      // Single layer — mark as smart object; store original props verbatim.
+      const smartSource = structuredClone(n);
+      delete smartSource.smartSource; // prevent recursive nesting
+      updateNode(n.id, {
+        smartObject: true,
+        smartSource,
+        name: (n.name || n.type) + ' (Smart)',
+      });
+      get().pushHistory();
+      return n.id;
+    }
+
+    // Multiple layers — rasterize into one image smart object (requires stage)
+    if (!stage) return null;
+    try {
+      const mod = await import('../utils/canvas/pathOperations');
+      const result = mod.applyBooleanOperation(stage, nodes, targetIds, 'union');
+      if (!result) return null;
+      const { newNode, removedIds } = result;
+      const smartNode = {
+        ...newNode,
+        smartObject: true,
+        smartSource: { type: 'group', children: structuredClone(nodes.filter(n => removedIds.includes(n.id))) },
+        name: 'Smart Object',
+      };
+      set((s) => ({
+        nodes: [...s.nodes.filter(n => !removedIds.includes(n.id)), smartNode],
+        selectedIds: [smartNode.id],
+      }));
+      get().pushHistory();
+      return smartNode.id;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Reset a Smart Object back to its stored source state (discarding non-destructive transforms).
+   */
+  resetSmartObject: (id) => {
+    const { nodes, updateNode } = get();
+    const n = nodes.find(x => x.id === id);
+    if (!n || !n.smartObject || !n.smartSource) return false;
+    updateNode(id, {
+      ...n.smartSource,
+      id: n.id,
+      smartObject: true,
+      smartSource: n.smartSource,
+      name: n.name,
+    });
+    get().pushHistory();
+    return true;
+  },
+
+  /**
+   * Apply a Boolean path operation (union / subtract / intersect / exclude) to
+
+   * 2+ selected shapes. Uses canvas rasterization under the hood so works on
+   * any node type including text, shapes, and images.
+   *
+   * @param {'union'|'subtract'|'intersect'|'exclude'} op
+   * @param {object} stage Konva stage reference (from stageRef.current)
+   * @param {Array<string>} [ids] Optional node ids; defaults to current selection
+   */
+  applyPathOperation: async (op, stage, ids = null) => {
+    const mod = await import('../utils/canvas/pathOperations');
+    const { nodes, selectedIds } = get();
+    const targetIds = ids && ids.length >= 2 ? ids : selectedIds;
+    if (!targetIds || targetIds.length < 2) return false;
+    const result = mod.applyBooleanOperation(stage, nodes, targetIds, op);
+    if (!result) return false;
+    const { newNode, removedIds } = result;
+    set((s) => ({
+      nodes: [...s.nodes.filter(n => !removedIds.includes(n.id)), newNode],
+      selectedIds: [newNode.id],
+    }));
+    get().pushHistory();
+    return true;
+  },
+
+  /**
+   * Add an Adjustment Layer (non-destructive edit layer).
+
+   * Applies to all sibling layers below it within the same group.
+   * @param {string} adjustmentType - one of: 'brightness','hue-saturation','levels','curves','color-balance','invert','grayscale','threshold'
+   * @param {object} params - adjustment-specific parameters
+   */
+  addAdjustmentLayer: (adjustmentType = 'brightness', params = {}) => {
+    const { addNodes } = get();
+    const id = `adj_${adjustmentType}_${Date.now()}`;
+    const defaultParams = {
+      brightness: { brightness: 0, contrast: 0 },
+      'hue-saturation': { hue: 0, saturation: 0, lightness: 0 },
+      levels: { blackPoint: 0, whitePoint: 255, gamma: 1 },
+      curves: { gamma: 1 },
+      'color-balance': { cyanRed: 0, magentaGreen: 0, yellowBlue: 0 },
+      invert: {},
+      grayscale: {},
+      threshold: { level: 128 },
+    };
+    const newNode = {
+      id,
+      type: 'adjustment',
+      adjustmentType,
+      params: { ...(defaultParams[adjustmentType] || {}), ...params },
+      name: `${adjustmentType.replace('-', ' ')} Adjustment`,
+      visible: true,
+      opacity: 1,
+      clipToLayerBelow: false, // If true, only affects one layer below (like clipping mask)
+    };
+    addNodes([newNode]);
+    return id;
+  },
+
+
+  appendProjectNodes: (nodes, opts = { withHistory: true }) => {
     set((s) => ({
       nodes: [
         ...s.nodes,
@@ -20,9 +228,13 @@ export const useEditorStore = create((set, get) => ({
           opacity: n.opacity ?? 1,
           rotation: n.rotation ?? 0,
           locked: n.locked ?? false,
+          lockTransparency: n.lockTransparency ?? false,
         })),
       ],
-    })),
+      isProjectLoaded: true,
+    }));
+    if (opts.withHistory) get().pushHistory();
+  },
   clear: () => set({ nodes: [], selectedIds: [] }),
   
   createNewProject: (width, height, background = '#ffffff', name = 'New Project') => {
@@ -31,13 +243,25 @@ export const useEditorStore = create((set, get) => ({
       selectedIds: [],
       page: { width, height, background },
       history: [],
-      hPtr: -1
+      hPtr: -1,
+      isProjectLoaded: true
     });
+    // Push initial blank state so undo can return to empty canvas
+    get().pushHistory();
   },
   
   // Tools
   activeTool: 'select', // 'select', 'crop', 'text', etc.
   setActiveTool: (tool) => set({ activeTool: tool }),
+
+  // View State (Zoom/Pan) - Lifted from CanvasStage
+  view: { scale: 1, x: 0, y: 0 },
+  setView: (view) => set((s) => ({ view: { ...s.view, ...view } })),
+  setZoom: (scale) => set((s) => ({ view: { ...s.view, scale } })),
+
+  // AI Processing State (to prevent duplicate requests)
+  isAIProcessing: false,
+  setIsAIProcessing: (isAIProcessing) => set({ isAIProcessing }),
   
   // Active Color (for Eyedropper and color picker)
   activeColor: '#000000',
@@ -49,9 +273,36 @@ export const useEditorStore = create((set, get) => ({
   
   // Background Color (for tools)
   backgroundColor: '#ffffff',
-    setBackgroundColor: (color) => set({ backgroundColor: color }),
+  setBackgroundColor: (color) => set({ backgroundColor: color }),
+
+  // Brush settings
+  brushSize: 20,
+  brushHardness: 100,
+  brushOpacity: 100,
+  setBrushSize: (value) => {
+    const next = Number(value);
+    set({ brushSize: Math.max(1, Math.min(500, Number.isFinite(next) ? next : 20)) });
+  },
+  setBrushHardness: (value) => {
+    const next = Number(value);
+    set({ brushHardness: Math.max(0, Math.min(100, Number.isFinite(next) ? next : 100)) });
+  },
+  setBrushOpacity: (value) => {
+    const next = Number(value);
+    set({ brushOpacity: Math.max(1, Math.min(100, Number.isFinite(next) ? next : 100)) });
+  },
+
+  // Clone/Healing settings
+  cloneAligned: true,
+  cloneSampleAllLayers: false,
+  setCloneAligned: (val) => set({ cloneAligned: !!val }),
+  setCloneSampleAllLayers: (val) => set({ cloneSampleAllLayers: !!val }),
   
-    // Move Tool Options
+    // Gradient tool mode
+  gradientMode: 'linear', // 'linear' | 'radial'
+  setGradientMode: (mode) => set({ gradientMode: mode }),
+
+  // Move Tool Options
     autoSelect: true,
     setAutoSelect: (val) => set({ autoSelect: val }),
     autoSelectMode: 'layer', // 'layer' or 'group'
@@ -67,36 +318,192 @@ export const useEditorStore = create((set, get) => ({
   setCanvasBgMode: (mode) => set({ canvasBgMode: mode }),
 
   // Magic Wand / Selection Tool Options
-  magicWandTolerance: 32,
-  setMagicWandTolerance: (val) => set({ magicWandTolerance: val }),
-  magicWandContiguous: true,
-  setMagicWandContiguous: (val) => set({ magicWandContiguous: val }),
-  magicWandAntiAlias: true,
-  setMagicWandAntiAlias: (val) => set({ magicWandAntiAlias: val }),
+  bgRemoveQuality: 'auto', // fast | auto | high
+  showTaskbar: true,
+  setShowTaskbar: (val) => set({ showTaskbar: val }),
+  bgRemovalModel: 'rmbg-1.4',
+  setBgRemoveQuality: (quality) => {
+    const allowed = ['fast', 'auto', 'high'];
+    set({ bgRemoveQuality: allowed.includes(quality) ? quality : 'auto' });
+  },
+  setBgRemovalModel: (model) => {
+    const allowed = [
+      'auto', 'rmbg-2.0', 'rmbg-1.4',
+      'birefnet', 'birefnet-general', 'birefnet-general-lite', 'birefnet-portrait',
+      'birefnet-dis', 'birefnet-cod', 'birefnet-hrsod', 'birefnet-massive',
+      'inspyrenet', 'isnet', 'isnet-anime',
+      'u2net', 'u2netp', 'u2net-human',
+      'silueta', 'sam',
+    ];
+    set({ bgRemovalModel: allowed.includes(model) ? model : 'auto' });
+  },
+
+  // Advanced BG removal settings
+  bgRemoveSensitivity: 0.45,
+  bgRemoveResolution: 1024,
+  bgRemoveRefineRadius: 0,
+  bgRemoveMaskBlur: 0,
+  bgRemoveMaskContrast: 0,
+  bgRemoveMaskFeather: 0,
+  bgRemoveMaskOffset: 0,
+  bgRemoveRefineForeground: true,
+  bgRemoveInvertOutput: false,
   
-  // Current Selection (for Magic Wand, Marquee, Lasso)
-  selectionMask: null,
-  selectionBounds: null,
-  setSelection: (mask, bounds) => set({ selectionMask: mask, selectionBounds: bounds }),
-  clearSelection: () => set({ selectionMask: null, selectionBounds: null }),
+  setBgRemoveSensitivity: (v) => set({ bgRemoveSensitivity: v }),
+  setBgRemoveResolution: (v) => set({ bgRemoveResolution: v }),
+  setBgRemoveRefineRadius: (v) => set({ bgRemoveRefineRadius: v }),
+  setBgRemoveMaskBlur: (v) => set({ bgRemoveMaskBlur: v }),
+  setBgRemoveMaskContrast: (v) => set({ bgRemoveMaskContrast: v }),
+  setBgRemoveMaskFeather: (v) => set({ bgRemoveMaskFeather: v }),
+  setBgRemoveMaskOffset: (v) => set({ bgRemoveMaskOffset: v }),
+  setBgRemoveRefineForeground: (v) => set({ bgRemoveRefineForeground: v }),
+  setBgRemoveInvertOutput: (v) => set({ bgRemoveInvertOutput: v }),
+
+  // Manual Cutout Editing
+  isManualCutoutEditing: false,
+  setIsManualCutoutEditing: (v) => set({ isManualCutoutEditing: v }),
+  manualCutoutTool: 'erase', // erase | restore
+  setManualCutoutTool: (v) => set({ manualCutoutTool: v }),
+
+  // SAM click prompt points for interactive segmentation
+  samPromptPoints: [],
+  samActiveLabel: 1, // 1 = include, 0 = exclude
+  setSamPromptPoints: (points) => set({ samPromptPoints: points }),
+  addSamPromptPoint: (point) => set((s) => ({ samPromptPoints: [...s.samPromptPoints, point] })),
+  clearSamPromptPoints: () => set({ samPromptPoints: [] }),
+  setSamActiveLabel: (label) => set({ samActiveLabel: label }),
+
+  // GroundingDINO text prompt
+  groundingTextPrompt: 'person',
+  groundingTextThreshold: 0.25,
+  groundingBoxThreshold: 0.35,
+  setGroundingTextPrompt: (text) => set({ groundingTextPrompt: text }),
+  setGroundingTextThreshold: (v) => set({ groundingTextThreshold: v }),
+  setGroundingBoxThreshold: (v) => set({ groundingBoxThreshold: v }),
+
+  // Selection processing mode (Cloud Pro is the production path; Browser Lite is kept out of the UI.)
+  selectionProcessingMode: 'cloud',
+  setSelectionProcessingMode: (mode) => {
+    const normalized = mode === 'local' ? 'local' : 'cloud';
+    set({ selectionProcessingMode: normalized });
+  },
+
+  // AI Background Removal Action
+  removeBackground: (id = null) => {
+    const s = get();
+    const targetId = id || s.selectedIds[0];
+    if (!targetId) return;
+    const node = s.nodes.find(n => n.id === targetId);
+    if (!node || node.type !== 'image') return;
+    
+    s.runSelectionCommand('remove-background', { 
+      layerId: targetId,
+      model: s.bgRemovalModel,
+      quality: s.bgRemoveQuality,
+      sensitivity: s.bgRemoveSensitivity,
+      resolution: s.bgRemoveResolution,
+      refineRadius: s.bgRemoveRefineRadius,
+      maskBlur: s.bgRemoveMaskBlur,
+      maskContrast: s.bgRemoveMaskContrast,
+      maskFeather: s.bgRemoveMaskFeather,
+      maskOffset: s.bgRemoveMaskOffset,
+      refineForeground: s.bgRemoveRefineForeground,
+      invertOutput: s.bgRemoveInvertOutput
+    });
+  },
+  selectionCommandType: null,
+  selectionCommandPayload: null,
+  selectionCommandNonce: 0,
+  runSelectionCommand: async (type, payload = null) => {
+    const state = get();
+    
+    // For heavy selection commands in cloud mode
+    const isBackendCommand = ['select-subject', 'select-people', 'select-product', 'remove-background'].includes(type);
+    const isBackendMode = state.selectionProcessingMode === 'cloud';
+    
+    if (isBackendCommand && isBackendMode) {
+      logger.info(`[Backend] Attempting ${type} with ${state.selectionProcessingMode} mode`);
+      // CanvasStage handles backend availability and fallback paths.
+      set((s) => ({
+        selectionCommandType: type,
+        selectionCommandPayload: { ...payload, useBackend: true },
+        selectionCommandNonce: s.selectionCommandNonce + 1,
+      }));
+      return;
+    }
+    
+    // Standard state update for CanvasStage to handle (browser mode or fallback)
+    set((s) => ({
+      selectionCommandType: type,
+      selectionCommandPayload: payload,
+      selectionCommandNonce: s.selectionCommandNonce + 1,
+    }));
+  },
+  
+  // Current Selection (for Marquee, Lasso, etc.)
+  selectionMask: null, // Uint8ClampedArray or Uint8Array of width*height
+  selectionLayerId: null,
+  selectionMode: 'new', // 'new', 'add', 'subtract', 'intersect'
+  selectionHardEdge: true,
+  selectionEdgeDecontam: false,
+  objectSelectionPreset: 'auto', // 'auto', 'portrait', 'product'
+  objectDetectionTolerance: 32,
+
+  setSelectionMask: (mask) => set({ selectionMask: mask }),
+  setSelectionLayerId: (id) => set({ selectionLayerId: id }),
+  setSelectionMode: (mode) => set({ selectionMode: mode }),
+  setObjectSelectionPreset: (preset) => set({ objectSelectionPreset: preset }),
+  setObjectDetectionTolerance: (val) => set({ objectDetectionTolerance: val }),
+  setSelectionHardEdge: (val) => set({ selectionHardEdge: !!val }),
+  setSelectionEdgeDecontam: (val) => set({ selectionEdgeDecontam: !!val }),
+
+  clearSelection: () => set({ 
+    selectionMask: null, 
+    selectionLayerId: null,
+    selectionCommandType: null,
+    selectionCommandPayload: null
+  }),
 
   // Grid & Snap State
   gridEnabled: false,
   snapEnabled: false,
   gridSize: 20,
+  gridStyle: 'lines', // 'lines' | 'dots'
+  gridColor: '#00a1ff',
+  gridInFront: false,
   toggleGrid: () => set(state => ({ gridEnabled: !state.gridEnabled })),
   toggleSnap: () => set(state => ({ snapEnabled: !state.snapEnabled })),
   setGridSize: (size) => set({ gridSize: size }),
+  setGridStyle: (style) => set({ gridStyle: style === 'dots' ? 'dots' : 'lines' }),
+  setGridColor: (color) => set({ gridColor: color }),
+  setGridInFront: (enabled) => set({ gridInFront: !!enabled }),
 
   // ---- Rulers & Guides ----
   rulersEnabled: false,
+  rulerMode: 'artboard', // 'artboard' | 'global'
+  rulerUnit: 'px', // px | pt | mm | cm | in
+  rulerOrigin: { x: 0, y: 0 },
   guidesEnabled: true,
   guidesLocked: false,
+  smartGuidesEnabled: true,
   guides: [], // { id, orientation: 'h'|'v', pos: number, selected: boolean }
 
   toggleRulers: () => set((s) => ({ rulersEnabled: !s.rulersEnabled })),
+  setRulerMode: (mode) => set({ rulerMode: mode === 'global' ? 'global' : 'artboard' }),
+  setRulerUnit: (unit) => {
+    const allowed = ['px', 'pt', 'mm', 'cm', 'in'];
+    set({ rulerUnit: allowed.includes(unit) ? unit : 'px' });
+  },
+  setRulerOrigin: (x, y) => set({
+    rulerOrigin: {
+      x: Number.isFinite(x) ? x : 0,
+      y: Number.isFinite(y) ? y : 0,
+    },
+  }),
+  resetRulerOrigin: () => set({ rulerOrigin: { x: 0, y: 0 } }),
   toggleGuides: () => set((s) => ({ guidesEnabled: !s.guidesEnabled })),
   toggleGuidesLock: () => set((s) => ({ guidesLocked: !s.guidesLocked })),
+  toggleSmartGuides: () => set((s) => ({ smartGuidesEnabled: !s.smartGuidesEnabled })),
   
   addGuide: (guide) => set((s) => ({ guides: [...s.guides, guide] })),
   
@@ -140,7 +547,24 @@ export const useEditorStore = create((set, get) => ({
 
   updateNode: (id, patch, opts = {}) => {
     set((s) => ({
-      nodes: s.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+      nodes: s.nodes.map((n) => {
+        if (n.id !== id) return n;
+        const nextNode = { ...n, ...patch };
+        const patchKeys = Object.keys(patch || {});
+        const shouldPropagateTextStyles =
+          n.type === "text" &&
+          !n._isEditing &&
+          !Object.prototype.hasOwnProperty.call(patch || {}, "richRuns") &&
+          Array.isArray(n.richRuns) &&
+          n.richRuns.length > 0 &&
+          patchKeys.some((key) => TEXT_INLINE_STYLE_KEYS.has(key));
+
+        if (shouldPropagateTextStyles) {
+          nextNode.richRuns = n.richRuns.map((run) => ({ ...run, ...patch }));
+        }
+
+        return nextNode;
+      }),
     }));
     if (opts.withHistory) get().pushHistory();
   },
@@ -150,6 +574,26 @@ export const useEditorStore = create((set, get) => ({
       nodes: s.nodes.map((n) => (ids.includes(n.id) ? { ...n, ...patch } : n)),
     }));
     if (opts.withHistory) get().pushHistory();
+  },
+
+  toggleLockTransparency: (idsOrId) => {
+    const ids = Array.isArray(idsOrId)
+      ? idsOrId
+      : idsOrId
+        ? [idsOrId]
+        : get().selectedIds;
+    if (!ids || ids.length === 0) return;
+    const idSet = new Set(ids);
+    const { nodes } = get();
+    const targetNodes = nodes.filter((n) => idSet.has(n.id));
+    if (targetNodes.length === 0) return;
+    const shouldEnable = !targetNodes.every((n) => !!n.lockTransparency);
+    set((s) => ({
+      nodes: s.nodes.map((n) =>
+        idSet.has(n.id) ? { ...n, lockTransparency: shouldEnable } : n
+      ),
+    }));
+    get().pushHistory();
   },
 
   updateMultipleNodes: (updatesMap, opts = {}) => {
@@ -162,12 +606,25 @@ export const useEditorStore = create((set, get) => ({
     if (opts.withHistory) get().pushHistory();
   },
 
-  removeNode: (id) => {
-    set((s) => ({
-      nodes: s.nodes.filter((n) => n.id !== id),
-      selectedIds: s.selectedIds.filter(sid => sid !== id),
-    }));
-    get().pushHistory();
+  removeNode: (id, opts = {}) => get().removeNodes([id], opts),
+
+  removeNodes: (ids, opts = {}) => {
+    set((s) => {
+      const idsToRemoveList = new Set();
+      const collect = (nodeId) => {
+        idsToRemoveList.add(nodeId);
+        s.nodes
+          .filter((n) => n.parentId === nodeId)
+          .forEach((child) => collect(child.id));
+      };
+      ids.forEach(id => collect(id));
+
+      return {
+        nodes: s.nodes.filter((n) => !idsToRemoveList.has(n.id)),
+        selectedIds: s.selectedIds.filter((sid) => !idsToRemoveList.has(sid)),
+      };
+    });
+    if (opts.withHistory !== false) get().pushHistory();
   },
 
   // Set blend mode for a layer
@@ -181,20 +638,37 @@ export const useEditorStore = create((set, get) => ({
   // Duplicate layer
   duplicateLayer: (id) => {
     const { nodes } = get();
-    const node = nodes.find(n => n.id === id);
-    if (!node) return;
+    const source = nodes.find((n) => n.id === id);
+    if (!source) return;
 
-    const newNode = {
-      ...JSON.parse(JSON.stringify(node)),
-      id: uid(),
-      name: `${node.name || node.type} copy`,
-      x: (node.x || 0) + 10,
-      y: (node.y || 0) + 10,
+    const idMap = new Map();
+    const nextId = (oldId) => {
+      if (!idMap.has(oldId)) idMap.set(oldId, nanoid());
+      return idMap.get(oldId);
     };
 
+    const cloneSubtree = (node, parentId) => {
+      const cloned = structuredClone(node);
+      const oldId = cloned.id;
+      cloned.id = nextId(oldId);
+      cloned.parentId = parentId;
+      cloned.name = `${node.name || node.type} copy`;
+      if (!parentId) {
+        cloned.x = (node.x || 0) + 10;
+        cloned.y = (node.y || 0) + 10;
+      }
+      const children = nodes.filter((n) => n.parentId === oldId);
+      if (cloned.type === "group") {
+        cloned.children = children.map((child) => nextId(child.id));
+      }
+      return [cloned, ...children.flatMap((child) => cloneSubtree(child, cloned.id))];
+    };
+
+    const duplicated = cloneSubtree(source, source.parentId);
+    const rootCopy = duplicated.find((n) => n.parentId === source.parentId);
     set((s) => ({
-      nodes: [...s.nodes, newNode],
-      selectedIds: [newNode.id]
+      nodes: [...s.nodes, ...duplicated],
+      selectedIds: rootCopy ? [rootCopy.id] : [],
     }));
     get().pushHistory();
   },
@@ -204,11 +678,17 @@ export const useEditorStore = create((set, get) => ({
   hPtr: -1,
   pushHistory: () => {
     const { page, nodes, history, hPtr } = get();
-    // Simplified clone
-    const snap = { page: JSON.parse(JSON.stringify(page)), nodes: JSON.parse(JSON.stringify(nodes)) };
+    
+    // Memory-efficient snapshot: 
+    // Shallow clone the array and objects, but preserve string references (src strings are immutable)
+    const snap = {
+      page: { ...page }, // Shallow copy page
+      nodes: nodes.map(n => ({ ...n })) // Shallow copy each node
+    };
+    
     const cut = history.slice(0, hPtr + 1);
     cut.push(snap);
-    const next = cut.slice(-50); // Keep last 50
+    const next = cut.slice(-100); // Increased to 100 steps now that it's efficient
     set({ history: next, hPtr: next.length - 1 });
   },
   undo: () => {
@@ -229,47 +709,85 @@ export const useEditorStore = create((set, get) => ({
     const { nodes } = get();
     if (!nodeIds || nodeIds.length === 0) return null;
 
-    // Filter valid nodes
-    const nodesToGroup = nodes.filter(n => nodeIds.includes(n.id));
+    const nodesById = new Map(nodes.map((n) => [n.id, n]));
+    const selectedSet = new Set(nodeIds);
+    const getAbsolutePos = (node) => {
+      let x = node?.x || 0;
+      let y = node?.y || 0;
+      let curr = node;
+      while (curr?.parentId) {
+        const p = nodesById.get(curr.parentId);
+        if (!p) break;
+        x += p.x || 0;
+        y += p.y || 0;
+        curr = p;
+      }
+      return { x, y };
+    };
+
+    // Ignore selected descendants if their ancestor is also selected.
+    const effectiveIds = nodeIds.filter((id) => {
+      let curr = nodesById.get(id);
+      while (curr?.parentId) {
+        if (selectedSet.has(curr.parentId)) return false;
+        curr = nodesById.get(curr.parentId);
+      }
+      return true;
+    });
+
+    const nodesToGroup = effectiveIds.map((id) => nodesById.get(id)).filter(Boolean);
     if (nodesToGroup.length === 0) return null;
 
-    // Calculate bounding box for group position
-    const xs = nodesToGroup.map(n => n.x || 0);
-    const ys = nodesToGroup.map(n => n.y || 0);
+    const parentId = nodesToGroup[0].parentId;
+    if (!nodesToGroup.every((n) => n.parentId === parentId)) {
+      console.warn("Cannot group layers from different parents.");
+      return null;
+    }
+
+    const absPositions = new Map(
+      nodesToGroup.map((n) => [n.id, getAbsolutePos(n)]),
+    );
+    const xs = nodesToGroup.map((n) => absPositions.get(n.id).x);
+    const ys = nodesToGroup.map((n) => absPositions.get(n.id).y);
     const minX = Math.min(...xs);
     const minY = Math.min(...ys);
 
-    // Create group node
-    const groupId = uid();
+    const parentNode = parentId ? nodesById.get(parentId) : null;
+    const parentAbs = parentNode ? getAbsolutePos(parentNode) : { x: 0, y: 0 };
+
+    const groupId = nanoid();
     const groupNode = {
       id: groupId,
       type: "group",
       name: "Group",
-      x: minX,
-      y: minY,
+      x: minX - parentAbs.x,
+      y: minY - parentAbs.y,
       opacity: 1,
       rotation: 0,
       visible: true,
       locked: false,
-      children: nodeIds,
-      expanded: true
+      parentId,
+      children: nodesToGroup.map((n) => n.id),
+      expanded: true,
     };
 
-    // Update children to have parentId and convert to relative positions
-    const updatedNodes = nodes.map(n => {
-      if (nodeIds.includes(n.id)) {
+    const updatedNodes = nodes.map((n) => {
+      if (nodesToGroup.some((gn) => gn.id === n.id)) {
+        const abs = absPositions.get(n.id);
         return {
           ...n,
           parentId: groupId,
-          // Convert to relative position within the group
-          x: (n.x || 0) - minX,
-          y: (n.y || 0) - minY,
+          x: abs.x - minX,
+          y: abs.y - minY,
         };
+      }
+      if (parentId && n.id === parentId && n.type === "group") {
+        const kept = (n.children || []).filter((childId) => !effectiveIds.includes(childId));
+        return { ...n, children: [...kept, groupId] };
       }
       return n;
     });
 
-    // Add group node
     set({ nodes: [...updatedNodes, groupNode], selectedIds: [groupId] });
     get().pushHistory();
     return groupId;
@@ -277,26 +795,52 @@ export const useEditorStore = create((set, get) => ({
 
   ungroupLayers: (groupId) => {
     const { nodes } = get();
-    const group = nodes.find(n => n.id === groupId && n.type === "group");
+    const group = nodes.find((n) => n.id === groupId && n.type === "group");
     if (!group) return;
 
-    // Convert children back to absolute positions and remove parentId
+    const nodesById = new Map(nodes.map((n) => [n.id, n]));
+    const getAbsolutePos = (node) => {
+      let x = node?.x || 0;
+      let y = node?.y || 0;
+      let curr = node;
+      while (curr?.parentId) {
+        const p = nodesById.get(curr.parentId);
+        if (!p) break;
+        x += p.x || 0;
+        y += p.y || 0;
+        curr = p;
+      }
+      return { x, y };
+    };
+
+    const groupAbs = getAbsolutePos(group);
+    const parentGroup = group.parentId
+      ? nodes.find((n) => n.id === group.parentId && n.type === "group")
+      : null;
+    const parentAbs = parentGroup ? getAbsolutePos(parentGroup) : { x: 0, y: 0 };
+
+    const childIds = nodes.filter((n) => n.parentId === groupId).map((n) => n.id);
     const updatedNodes = nodes
-      .filter(n => n.id !== groupId) // Remove group
-      .map(n => {
+      .filter((n) => n.id !== groupId)
+      .map((n) => {
         if (n.parentId === groupId) {
-          const { parentId, ...rest } = n;
-          // Convert relative position back to absolute
+          const absX = (n.x || 0) + groupAbs.x;
+          const absY = (n.y || 0) + groupAbs.y;
           return {
-            ...rest,
-            x: (rest.x || 0) + (group.x || 0),
-            y: (rest.y || 0) + (group.y || 0),
+            ...n,
+            parentId: group.parentId,
+            x: absX - parentAbs.x,
+            y: absY - parentAbs.y,
           };
+        }
+        if (parentGroup && n.id === parentGroup.id) {
+          const baseChildren = (n.children || []).filter((id) => id !== groupId);
+          return { ...n, children: [...baseChildren, ...childIds] };
         }
         return n;
       });
 
-    set({ nodes: updatedNodes, selectedIds: [] });
+    set({ nodes: updatedNodes, selectedIds: childIds });
     get().pushHistory();
   },
 
@@ -375,25 +919,26 @@ export const useEditorStore = create((set, get) => ({
   // ---- Clipping Masks ----
   createClippingMask: (layerId) => {
     const { nodes } = get();
-    const layerIndex = nodes.findIndex(n => n.id === layerId);
-    
-    if (layerIndex <= 0) {
-      console.warn('Cannot create clipping mask: no layer below');
+    const layer = nodes.find((n) => n.id === layerId);
+    if (!layer) return;
+    if (layer.clippingMask) return;
+
+    const siblings = nodes.filter((n) => n.parentId === layer.parentId);
+    const idx = siblings.findIndex((n) => n.id === layerId);
+    if (idx <= 0) {
+      console.warn("Cannot create clipping mask: no sibling below");
       return;
     }
 
-    // The layer below becomes the base
-    const baseLayer = nodes[layerIndex - 1];
-    
-    // Don't allow clipping to another clipped layer
-    if (baseLayer.clippingMask) {
-      console.warn('Cannot clip to a clipped layer');
+    const baseLayer = siblings[idx - 1];
+    if (!baseLayer || baseLayer.clippingMask) {
+      console.warn("Cannot clip to clipped/invalid base layer");
       return;
     }
 
     set((s) => ({
-      nodes: s.nodes.map((n) => 
-        n.id === layerId ? { ...n, clippingMask: true } : n
+      nodes: s.nodes.map((n) =>
+        n.id === layerId ? { ...n, clippingMask: true } : n,
       ),
     }));
     get().pushHistory();
@@ -401,20 +946,30 @@ export const useEditorStore = create((set, get) => ({
 
   releaseClippingMask: (layerId) => {
     const { nodes } = get();
-    const layerIndex = nodes.findIndex(n => n.id === layerId);
-    
-    if (layerIndex === -1) return;
+    const layer = nodes.find((n) => n.id === layerId);
+    if (!layer) return;
 
-    // Release this layer and all layers above it that are clipped
-    const updatedNodes = nodes.map((n, idx) => {
-      if (idx >= layerIndex && n.clippingMask) {
+    const siblings = nodes.filter((n) => n.parentId === layer.parentId);
+    const startIdx = siblings.findIndex((n) => n.id === layerId);
+    if (startIdx === -1) return;
+
+    const idsToRelease = new Set();
+    for (let i = startIdx; i < siblings.length; i += 1) {
+      if (siblings[i].clippingMask) {
+        idsToRelease.add(siblings[i].id);
+      } else if (i > startIdx) {
+        break;
+      }
+    }
+
+    if (idsToRelease.size === 0) return;
+    set((s) => ({
+      nodes: s.nodes.map((n) => {
+        if (!idsToRelease.has(n.id)) return n;
         const { clippingMask, ...rest } = n;
         return rest;
-      }
-      return n;
-    });
-
-    set({ nodes: updatedNodes });
+      }),
+    }));
     get().pushHistory();
   },
 
@@ -435,28 +990,78 @@ export const useEditorStore = create((set, get) => ({
   copy: () => {
     const { nodes, selectedIds } = get();
     const selected = nodes.filter(n => selectedIds.includes(n.id));
-    set({ clipboard: JSON.parse(JSON.stringify(selected)) });
+    set({ clipboard: structuredClone(selected) });
+  },
+
+  cut: () => {
+    const { nodes, selectedIds } = get();
+    if (!selectedIds || selectedIds.length === 0) return;
+    const selectedSet = new Set(selectedIds);
+    const selected = nodes.filter((n) => selectedSet.has(n.id));
+    set({ clipboard: structuredClone(selected) });
+    set((s) => ({
+      nodes: s.nodes.filter((n) => !selectedSet.has(n.id)),
+      selectedIds: [],
+    }));
+    get().pushHistory();
   },
 
   paste: () => {
     const { clipboard } = get();
     if (!clipboard || clipboard.length === 0) return;
     
-    const newNodes = clipboard.map(n => ({
+    const idMap = new Map();
+    const newNodes = clipboard.map(n => {
+      const newId = nanoid();
+      idMap.set(n.id, newId);
+      return {
+        ...n,
+        id: newId,
+        x: (n.x || 0) + 20,
+        y: (n.y || 0) + 20,
+        parentId: null,
+        name: n.name ? `${n.name} copy` : n.name,
+      };
+    });
+    get().addNodes(newNodes, { withHistory: false });
+    set({ selectedIds: newNodes.map(n => n.id) });
+    get().pushHistory();
+  },
+
+  pasteInPlace: () => {
+    const { clipboard } = get();
+    if (!clipboard || clipboard.length === 0) return;
+
+    const newNodes = clipboard.map((n) => ({
       ...n,
-      id: uid(),
-      x: (n.x || 0) + 20, // Offset by 20px
-      y: (n.y || 0) + 20,
-      parentId: undefined, // Don't paste with parent reference
+      id: nanoid(),
+      parentId: undefined,
     }));
     get().addNodes(newNodes);
-    set({ selectedIds: newNodes.map(n => n.id) });
+    set({ selectedIds: newNodes.map((n) => n.id) });
     get().pushHistory();
   },
 
   duplicate: () => {
     get().copy();
     get().paste();
+  },
+
+  toggleSoloVisibility: (id) => {
+    const { nodes } = get();
+    const target = nodes.find((n) => n.id === id);
+    if (!target) return;
+
+    const currentlyVisible = nodes.filter((n) => n.visible !== false);
+    const isSolo = currentlyVisible.length === 1 && currentlyVisible[0].id === id;
+
+    const nextNodes = nodes.map((n) => {
+      if (isSolo) return { ...n, visible: true };
+      return { ...n, visible: n.id === id };
+    });
+
+    set({ nodes: nextNodes });
+    get().pushHistory();
   },
 
   selectAll: () => {
@@ -466,27 +1071,27 @@ export const useEditorStore = create((set, get) => ({
   },
 
   // ---- Layer Ordering (Z-Index) ----
-  bringToFront: (id) => {
+  bringToFront: (id, opts = {}) => {
     set((s) => {
       const node = s.nodes.find(n => n.id === id);
       if (!node) return s;
       const others = s.nodes.filter(n => n.id !== id);
       return { nodes: [...others, node] };
     });
-    get().pushHistory();
+    if (opts.withHistory !== false) get().pushHistory();
   },
 
-  sendToBack: (id) => {
+  sendToBack: (id, opts = {}) => {
     set((s) => {
       const node = s.nodes.find(n => n.id === id);
       if (!node) return s;
       const others = s.nodes.filter(n => n.id !== id);
       return { nodes: [node, ...others] };
     });
-    get().pushHistory();
+    if (opts.withHistory !== false) get().pushHistory();
   },
 
-  bringForward: (id) => {
+  bringForward: (id, opts = {}) => {
     set((s) => {
       const idx = s.nodes.findIndex(n => n.id === id);
       if (idx === -1 || idx === s.nodes.length - 1) return s;
@@ -494,10 +1099,10 @@ export const useEditorStore = create((set, get) => ({
       [nodes[idx], nodes[idx + 1]] = [nodes[idx + 1], nodes[idx]];
       return { nodes };
     });
-    get().pushHistory();
+    if (opts.withHistory !== false) get().pushHistory();
   },
 
-  sendBackward: (id) => {
+  sendBackward: (id, opts = {}) => {
     set((s) => {
       const idx = s.nodes.findIndex(n => n.id === id);
       if (idx === -1 || idx === 0) return s;
@@ -505,7 +1110,7 @@ export const useEditorStore = create((set, get) => ({
       [nodes[idx], nodes[idx - 1]] = [nodes[idx - 1], nodes[idx]];
       return { nodes };
     });
-    get().pushHistory();
+    if (opts.withHistory !== false) get().pushHistory();
   },
 
   // Reorder nodes for drag-and-drop
@@ -710,7 +1315,7 @@ export const useEditorStore = create((set, get) => ({
       version: '1.0',
       timestamp: Date.now(),
       page,
-      nodes: JSON.parse(JSON.stringify(nodes)),
+      nodes: structuredClone(nodes),
       guides,
       settings: { gridEnabled, snapEnabled, gridSize }
     };
@@ -762,22 +1367,23 @@ export const useEditorStore = create((set, get) => ({
     });
   },
 
-  // ---- Auto-save to localStorage ----
-  autoSave: () => {
+  // ---- Auto-save to IndexedDB (previously localStorage) ----
+  autoSave: async () => {
     const projectData = get().saveProject();
+    const now = Date.now().toString();
     try {
-      // Import STORAGE_KEYS at top of file
-      const AUTOSAVE_KEY = 'htmleditor_autosave_project';
-      const AUTOSAVE_TIME_KEY = 'htmleditor_autosave_time';
+      // Primary storage in IndexedDB (much larger capacity)
+      await db.set(STORAGE_KEYS.AUTOSAVE_PROJECT, projectData);
+      await db.set(STORAGE_KEYS.AUTOSAVE_TIME, now);
       
-      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(projectData));
-      localStorage.setItem(AUTOSAVE_TIME_KEY, Date.now().toString());
+      // Keep a small heartbeat in localStorage for quick detection
+      localStorage.setItem(STORAGE_KEYS.AUTOSAVE_TIME, now);
+      
       return true;
     } catch (e) {
-      console.error('Auto-save failed:', e);
-      // Check if it's a quota error
+      logger.error('Auto-save failed:', e);
+      // Check if it's a quota error (though less likely in IndexedDB)
       if (e.name === 'QuotaExceededError') {
-        // Notify user through a potential callback or event
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('storage-quota-exceeded'));
         }
@@ -786,25 +1392,36 @@ export const useEditorStore = create((set, get) => ({
     }
   },
 
-  loadAutoSave: () => {
+  loadAutoSave: async () => {
     try {
-      const AUTOSAVE_KEY = 'htmleditor_autosave_project';
-      const saved = localStorage.getItem(AUTOSAVE_KEY);
-      if (saved) {
-        const data = JSON.parse(saved);
+      // Try IndexedDB first
+      let data = await db.get(STORAGE_KEYS.AUTOSAVE_PROJECT);
+      
+      // Fallback to localStorage if IndexedDB is empty (migration)
+      if (!data) {
+        const saved = localStorage.getItem(STORAGE_KEYS.AUTOSAVE_PROJECT);
+        if (saved) {
+          data = JSON.parse(saved);
+          // Migrate to IndexedDB for next time
+          await db.set(STORAGE_KEYS.AUTOSAVE_PROJECT, data);
+          await db.set(STORAGE_KEYS.AUTOSAVE_TIME, localStorage.getItem(STORAGE_KEYS.AUTOSAVE_TIME) || Date.now().toString());
+        }
+      }
+
+      if (data) {
         return get().loadProject(data);
       }
     } catch (e) {
-      console.error('Load auto-save failed:', e);
+      logger.error('Load auto-save failed:', e);
     }
     return false;
   },
 
-  clearAutoSave: () => {
-    const AUTOSAVE_KEY = 'htmleditor_autosave_project';
-    const AUTOSAVE_TIME_KEY = 'htmleditor_autosave_time';
-    localStorage.removeItem(AUTOSAVE_KEY);
-    localStorage.removeItem(AUTOSAVE_TIME_KEY);
+  clearAutoSave: async () => {
+    await db.remove(STORAGE_KEYS.AUTOSAVE_PROJECT);
+    await db.remove(STORAGE_KEYS.AUTOSAVE_TIME);
+    localStorage.removeItem(STORAGE_KEYS.AUTOSAVE_PROJECT);
+    localStorage.removeItem(STORAGE_KEYS.AUTOSAVE_TIME);
   },
 
   // ---- Flip Transform ----
@@ -833,5 +1450,157 @@ export const useEditorStore = create((set, get) => ({
   setSnapThreshold: (v) => set({ snapThreshold: v }),
 
   // util
-  uid,
+  uid: nanoid,
+
+  // ---- Layer Mask System ----
+  // maskMode: which layer's mask is currently being painted
+  activeMaskLayerId: null,
+  setActiveMaskLayerId: (id) => set({ activeMaskLayerId: id }),
+
+  // Add a layer mask to a node (white = fully visible by default)
+  addLayerMask: (layerId, initialMaskSrc = null) => {
+    const { nodes } = get();
+    const node = nodes.find(n => n.id === layerId);
+    if (!node) return;
+    // If mask already exists, do nothing
+    if (node.layerMask) return;
+
+    // Create a white (fully visible) mask canvas if no initial mask provided
+    let maskSrc = initialMaskSrc;
+    if (!maskSrc) {
+      const w = Math.max(1, Math.round(node.w || node.width || 100));
+      const h = Math.max(1, Math.round(node.h || node.height || 100));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      maskSrc = c.toDataURL('image/png');
+    }
+
+    set(s => ({
+      nodes: s.nodes.map(n => n.id === layerId ? {
+        ...n,
+        layerMask: { src: maskSrc, enabled: true, updatedAt: Date.now() },
+      } : n)
+    }));
+    get().pushHistory();
+  },
+
+  // Add layer mask from existing alpha/binary mask (Uint8Array)
+  addLayerMaskFromAlpha: (layerId, maskArray, width, height, compositedSrc = null, previewAssets = null) => {
+    if (!maskArray || !width || !height) return;
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext('2d');
+    const imgData = ctx.createImageData(width, height);
+    for (let i = 0; i < maskArray.length; i++) {
+      const v = maskArray[i];
+      imgData.data[i * 4] = v;
+      imgData.data[i * 4 + 1] = v;
+      imgData.data[i * 4 + 2] = v;
+      imgData.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    const maskSrc = c.toDataURL('image/png');
+    set(s => ({
+      nodes: s.nodes.map(n => n.id === layerId ? {
+        ...n,
+        layerMask: {
+          ...(n.layerMask || {}),
+          src: maskSrc,
+          compositedSrc: compositedSrc || undefined,
+          maskPreviewSrc: previewAssets?.maskSrc || maskSrc,
+          overlaySrc: previewAssets?.overlaySrc || undefined,
+          edgeSrc: previewAssets?.edgeSrc || undefined,
+          enabled: true,
+          updatedAt: Date.now(),
+        },
+      } : n)
+    }));
+  },
+
+  // Remove/delete layer mask
+  removeLayerMask: (layerId) => {
+    set(s => ({
+      nodes: s.nodes.map(n => n.id === layerId ? { ...n, layerMask: undefined } : n)
+    }));
+    get().pushHistory();
+  },
+
+  // Apply mask (flatten mask into image alpha permanently)
+  applyLayerMask: (layerId) => {
+    const { nodes } = get();
+    const node = nodes.find(n => n.id === layerId);
+    if (!node || !node.layerMask) return;
+    // Flatten: apply mask to image src
+    const img = new Image();
+    const maskImg = new Image();
+    img.crossOrigin = 'anonymous';
+    maskImg.crossOrigin = 'anonymous';
+    img.onload = () => {
+      maskImg.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        // Apply mask as alpha
+        const maskC = document.createElement('canvas');
+        maskC.width = img.width;
+        maskC.height = img.height;
+        const maskCtx = maskC.getContext('2d');
+        maskCtx.drawImage(maskImg, 0, 0, img.width, img.height);
+        const maskData = maskCtx.getImageData(0, 0, img.width, img.height);
+        const imgData = ctx.getImageData(0, 0, img.width, img.height);
+        for (let i = 0; i < imgData.data.length / 4; i++) {
+          const maskAlpha = maskData.data[i * 4]; // use R channel as mask
+          imgData.data[i * 4 + 3] = Math.round(imgData.data[i * 4 + 3] * maskAlpha / 255);
+        }
+        ctx.putImageData(imgData, 0, 0);
+        const newSrc = c.toDataURL('image/png');
+        set(s => ({
+          nodes: s.nodes.map(n => n.id === layerId
+            ? { ...n, src: newSrc, imageSrc: newSrc, layerMask: undefined }
+            : n
+          )
+        }));
+        get().pushHistory();
+      };
+      maskImg.src = node.layerMask.src;
+    };
+    img.src = node.src || node.imageSrc;
+  },
+
+  // Toggle mask enabled/disabled
+  toggleLayerMaskEnabled: (layerId) => {
+    set(s => ({
+      nodes: s.nodes.map(n => {
+        if (n.id !== layerId || !n.layerMask) return n;
+        return { ...n, layerMask: { ...n.layerMask, enabled: !n.layerMask.enabled } };
+      })
+    }));
+    get().pushHistory();
+  },
+
+  // Update mask src (after brush painting)
+  updateLayerMaskSrc: (layerId, newMaskSrc, compositedSrc = null) => {
+    set(s => ({
+      nodes: s.nodes.map(n => {
+        if (n.id !== layerId || !n.layerMask) return n;
+        return {
+          ...n,
+          layerMask: {
+            ...n.layerMask,
+            src: newMaskSrc,
+            compositedSrc: compositedSrc || undefined,
+            updatedAt: Date.now(),
+            enabled: n.layerMask.enabled !== false,
+          },
+        };
+      })
+    }));
+  },
 }));

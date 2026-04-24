@@ -1,3 +1,4 @@
+import { logger } from "../utils/logger";
 import { nanoid } from "nanoid";
 import { toPng } from "html-to-image";
 
@@ -14,11 +15,11 @@ async function fetchIconSVG(iconClass) {
     });
     if (response.ok) {
       const svgText = await response.text();
-      console.log(`  ✅ Fetched icon: ${iconName}`);
+      logger.info(`  ✅ Fetched icon: ${iconName}`);
       return { svgText, iconName };
     }
   } catch (err) {
-    console.warn(`  ⚠️ Failed to fetch icon: ${iconName}`, err.message);
+    logger.warn(`  ⚠️ Failed to fetch icon: ${iconName}`, err.message);
   }
   return null;
 }
@@ -50,7 +51,7 @@ function parseAndSanitizeSvg(svgText, doc, win) {
 // Must be called BEFORE the main element walk
 async function convertIconsToSVGInDOM(doc, win) {
   const iconElements = doc.querySelectorAll('[class*="ri-"]');
-  console.log(`🔍 Found ${iconElements.length} icon elements to convert`);
+  logger.info(`🔍 Found ${iconElements.length} icon elements to convert`);
   
   let converted = 0;
   for (const iconEl of iconElements) {
@@ -94,7 +95,7 @@ async function convertIconsToSVGInDOM(doc, win) {
     }
   }
   
-  console.log(`✅ Converted ${converted}/${iconElements.length} icons to SVG`);
+  logger.info(`✅ Converted ${converted}/${iconElements.length} icons to SVG`);
   return converted;
 }
 
@@ -142,7 +143,7 @@ function getPseudoContent(el, win) {
       };
     }
   } catch (e) {
-    console.warn('Could not get pseudo content:', e);
+    logger.warn('Could not get pseudo content:', e);
   }
   return null;
 }
@@ -203,7 +204,7 @@ async function rasterizeElement(el, rect, win) {
     
     return canvas.toDataURL('image/png');
   } catch (e) {
-    console.warn('Could not rasterize element:', e);
+    logger.warn('Could not rasterize element:', e);
     return null;
   }
 }
@@ -224,12 +225,12 @@ function extractStyleTags(htmlString) {
 
 // FIX 1: Render Pipeline & Fix 2: Artboard Contract
 export async function importHtmlString(htmlString, targetWidth = 1080, targetHeight = 1350) {
-  console.log("Starting HTML Import Pipeline...", { targetWidth, targetHeight });
+  logger.info("Starting HTML Import Pipeline...", { targetWidth, targetHeight });
 
   // Extract original stylesheets and styles from the HTML
   const originalLinks = extractLinkTags(htmlString);
   const originalStyles = extractStyleTags(htmlString);
-  console.log(`Extracted ${originalLinks.split('<link').length - 1} link tags from original HTML`);
+  logger.info(`Extracted ${originalLinks.split('<link').length - 1} link tags from original HTML`);
 
   // 1. Create a VISIBLE Iframe (Critical Fix: No hidden display:none containers)
   // We position it Fixed top-left but allow it to render.
@@ -302,7 +303,7 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
   await new Promise((resolve) => {
     // Basic timeout + load check
     iframe.onload = () => {
-       console.log("🖼️ Iframe loaded, waiting for fonts...");
+       logger.info("🖼️ Iframe loaded, waiting for fonts...");
        // Longer wait for icon fonts to load from CDN
        setTimeout(resolve, 1500);
     };
@@ -311,14 +312,14 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
   });
   
   // Extra wait for fonts to render
-  console.log("⏳ Waiting for fonts to fully render...");
+  logger.info("⏳ Waiting for fonts to fully render...");
   await new Promise(r => setTimeout(r, 500));
 
   // 3b. Convert icon fonts to SVG BEFORE the DOM walk
   // This replaces <i class="ri-xxx"> with actual <svg> elements
-  console.log("🔄 Converting icon fonts to SVG...");
+  logger.info("🔄 Converting icon fonts to SVG...");
   const convertedCount = await convertIconsToSVGInDOM(doc, iframe.contentWindow);
-  console.log(`🎨 Icon conversion complete: ${convertedCount} icons converted to SVG`);
+  logger.info(`🎨 Icon conversion complete: ${convertedCount} icons converted to SVG`);
 
   // 4. Parse DOM -> Nodes
   const nodes = [];
@@ -387,7 +388,7 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
       
       if (hasBlur && !parentHasBlur) {
           // Rasterize this entire element (including children) as an image
-          console.log(`Rasterizing blurred element: ${el.className || el.tagName}`);
+          logger.info(`Rasterizing blurred element: ${el.className || el.tagName}`);
           
           // For blurred mesh backgrounds, we need to capture the visual output
           // Create a simple colored representation for now, or mark for html-to-image capture
@@ -422,7 +423,7 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
           const firstPath = el.querySelector('path, circle, rect, polygon');
           const fill = firstPath ? (firstPath.getAttribute('fill') || '#ffffff') : '#ffffff';
           
-          console.log(`Found converted icon SVG: ${iconName}`);
+          logger.info(`Found converted icon SVG: ${iconName}`);
           nodes.push({
               id: nanoid(),
               type: 'icon',
@@ -447,7 +448,7 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
           const pseudoContent = getPseudoContent(el, iframe.contentWindow);
           
           if (pseudoContent && pseudoContent.content) {
-              console.log(`Found icon font via pseudo-element: ${pseudoContent.content.substring(0, 10)}`);
+              logger.info(`Found icon font via pseudo-element: ${pseudoContent.content.substring(0, 10)}`);
               nodes.push({
                   id: nanoid(),
                   type: 'text',
@@ -464,7 +465,7 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
           } else if (hasIconClass) {
               // Last resort: rasterize the icon element as an image
               // This ensures icons are never lost, even if font/API fails
-              console.log(`Found icon class but no pseudo-content, marking for rasterization: ${el.className}`);
+              logger.info(`Found icon class but no pseudo-content, marking for rasterization: ${el.className}`);
               nodes.push({
                   id: nanoid(),
                   type: 'image',
@@ -538,7 +539,7 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
   
   // POST-PROCESSING: Rasterize elements that need it (blur filters, etc.)
   // Use html-to-image to capture the actual visual output
-  console.log("Starting rasterization pass for filtered elements...");
+  logger.info("Starting rasterization pass for filtered elements...");
   
   for (const node of nodes) {
     if (node.needsRasterize && node.rasterElement) {
@@ -615,9 +616,9 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
         delete node.filter;
         delete node.fill;
         
-        console.log(`✅ Successfully rasterized: ${node.name}`);
+        logger.info(`✅ Successfully rasterized: ${node.name}`);
       } catch (e) {
-        console.warn(`⚠️ Failed to rasterize ${node.name}:`, e.message || e);
+        logger.warn(`⚠️ Failed to rasterize ${node.name}:`, e.message || e);
         // Fallback: keep as placeholder rect
         node.type = 'rect';
         node.fill = node.fill || '#333333';
@@ -636,6 +637,6 @@ export async function importHtmlString(htmlString, targetWidth = 1080, targetHei
   // Cleanup
   document.body.removeChild(iframe);
   
-  console.log(`Pipeline Complete. Extracted ${nodes.length} nodes.`);
+  logger.info(`Pipeline Complete. Extracted ${nodes.length} nodes.`);
   return nodes;
 }

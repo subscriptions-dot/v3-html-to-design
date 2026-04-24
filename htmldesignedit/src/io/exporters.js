@@ -1,4 +1,4 @@
-import { jsPDF } from "jspdf";
+// jsPDF is dynamically imported in exportStageToPDF to reduce bundle size
 
 /**
  * Parse color for gradient stops - keeps RGB value even for transparent colors
@@ -574,8 +574,115 @@ export function buildSVGFromNodes(nodes, page) {
 }
 
 /**
- * Export stage as SVG (Adobe Illustrator optimized)
- * - Fully editable vector content with proper layer structure
+ * Export as Adobe Illustrator-compatible SVG
+ * ------------------------------------------
+ * True binary .ai files CANNOT be created in a browser (proprietary Adobe format).
+ * However, Illustrator natively opens SVG files with its own xmlns namespace
+ * and preserves layers, paths, text, and gradients as fully editable objects.
+ *
+ * The exported file will have a .svg extension but will open perfectly in
+ * Illustrator, Affinity Designer, Inkscape, and Figma.
+ */
+export async function exportStageAsIllustrator(nodes, page) {
+  if (!nodes || !page) throw new Error("Nodes and page data required");
+
+  const W = page.width  || 800;
+  const H = page.height || 600;
+
+  const usedFonts   = new Set();
+  const gradientDefs = {};
+
+  // Build layers — use Illustrator-style <g> groups with id/label
+  const topLevel = nodes.filter(n => !n.parentId && n.visible !== false);
+
+  const layerElements = topLevel.map((node, idx) => {
+    const svgEl = nodeToSVG(node, nodes, usedFonts, gradientDefs);
+    const label = node.name || node.type || `Layer ${idx + 1}`;
+    return `  <g id="layer-${node.id || idx}" inkscape:label="${label}" inkscape:groupmode="layer">\n    ${svgEl}\n  </g>`;
+  }).join('\n');
+
+  const gradientDefsStr = Object.values(gradientDefs).join('\n    ');
+
+  // Google Fonts @import for any web fonts used
+  const fontImports = usedFonts.size > 0
+    ? `<style type="text/css">
+    @import url('https://fonts.googleapis.com/css2?family=${[...usedFonts].map(f => f.replace(/ /g, '+')).join('&family=')}');
+  </style>`
+    : '';
+
+  const now       = new Date().toISOString();
+  const docWidth  = (W / 96 * 25.4).toFixed(3);   // px → mm
+  const docHeight = (H / 96 * 25.4).toFixed(3);
+
+  const svg = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Exported by Web Design Editor — open in Adobe Illustrator, Affinity, Inkscape or Figma -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg
+  version="1.1"
+  xmlns="http://www.w3.org/2000/svg"
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:cc="http://creativecommons.org/ns#"
+  xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  xmlns:svg="http://www.w3.org/2000/svg"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+  xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.0.dtd"
+  width="${W}px"
+  height="${H}px"
+  viewBox="0 0 ${W} ${H}"
+  id="svg-root">
+
+  <!-- Metadata (Illustrator / Inkscape) -->
+  <metadata>
+    <rdf:RDF>
+      <cc:Work rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+        <dc:title>Design Export</dc:title>
+        <dc:date>${now}</dc:date>
+        <dc:description>Exported from Web Design Editor</dc:description>
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+
+  <!-- Inkscape / Illustrator document settings -->
+  <sodipodi:namedview
+    id="namedview-1"
+    pagecolor="${page.background || '#ffffff'}"
+    bordercolor="#666666"
+    borderopacity="1.0"
+    inkscape:document-units="px"
+    showgrid="false"
+    units="px"
+    inkscape:current-layer="svg-root">
+    <inkscape:grid type="xygrid" id="grid1"/>
+  </sodipodi:namedview>
+
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="currentColor"/>
+    </marker>
+    ${gradientDefsStr}
+  </defs>
+
+  ${fontImports}
+
+  <!-- Artboard / Background -->
+  <g id="artboard-background" inkscape:label="Background" inkscape:groupmode="layer">
+    <rect id="artboard" x="0" y="0" width="${W}" height="${H}"
+          fill="${page.background || '#ffffff'}" stroke="none"/>
+  </g>
+
+  <!-- Design Layers -->
+${layerElements}
+
+</svg>`;
+
+  return new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+}
+
+/**
+ * Export stage as SVG (Adobe Illustrator optimized)\n * - Fully editable vector content with proper layer structure
  * - Compatible with Illustrator, Inkscape, Figma
  */
 export async function exportStageAsSVG(nodes, page, stage) {
@@ -622,9 +729,6 @@ export async function exportStageAsSVG(nodes, page, stage) {
   
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   
-  console.info('SVG Export complete - Open in Illustrator/Inkscape for editing');
-  console.info('Fonts used:', Array.from(usedFonts).join(', '));
-  
   return blob;
 }
 
@@ -645,6 +749,7 @@ export async function exportStageToPDF(stage, { nodes, page, fileName = "design.
   const mmWidth = page.width * 0.264583; // px to mm
   const mmHeight = page.height * 0.264583;
   
+  const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({
     orientation: mmWidth > mmHeight ? 'landscape' : 'portrait',
     unit: 'mm',
@@ -659,22 +764,13 @@ export async function exportStageToPDF(stage, { nodes, page, fileName = "design.
       width: mmWidth,
       height: mmHeight
     });
-    
-    console.log('✅ PDF with embedded SVG created');
   } catch (err) {
-    console.warn('SVG embedding failed, using image fallback:', err);
-    
     // Fallback: high-quality raster
     const dataUrl = stage.toDataURL({ pixelRatio: 3, mimeType: 'image/png' });
     pdf.addImage(dataUrl, 'PNG', 0, 0, mmWidth, mmHeight);
   }
   
   pdf.save(fileName);
-  
-  console.info('✅ PDF Export:\n' +
-    '📄 Format: SVG-based (editable where supported)\n' +
-    '📏 Size: ' + mmWidth.toFixed(0) + 'x' + mmHeight.toFixed(0) + 'mm\n' +
-    '💡 Open in Adobe Acrobat for best editing');
 }
 
 function loadImage(src) {

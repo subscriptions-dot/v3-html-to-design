@@ -2,6 +2,7 @@
  * Advanced SVG Exporter
  * Converts design to fully editable SVG with proper vectors
  */
+import { logger } from '../utils/logger';
 
 /**
  * Convert SVG data URL to PNG data URL for Illustrator compatibility
@@ -18,7 +19,7 @@ async function svgDataUrlToPng(svgDataUrl, width, height) {
       resolve(canvas.toDataURL('image/png'));
     };
     img.onerror = () => {
-      console.warn('Failed to convert SVG to PNG');
+      logger.warn('Failed to convert SVG to PNG');
       resolve(svgDataUrl); // Fallback to original
     };
     img.src = svgDataUrl;
@@ -257,9 +258,9 @@ export async function exportAsHybridSVG(nodes, page, stage) {
       if (transformer && wasVisible) transformer.show();
       stage.batchDraw();
       
-      console.log(`✅ Background captured (${unlockedKonvaNodes.length} unlocked layers hidden)`);
+      logger.info(`✅ Background captured (${unlockedKonvaNodes.length} unlocked layers hidden)`);
     } catch (err) {
-      console.warn('Could not capture background:', err);
+      logger.warn('Could not capture background:', err);
     }
   }
   
@@ -268,7 +269,7 @@ export async function exportAsHybridSVG(nodes, page, stage) {
     return !n.parentId && n.visible && !n.locked;
   });
   
-  console.log(`📊 SVG Export:
+  logger.info(`📊 SVG Export:
   - Locked (background): ${nodes.filter(n => n.locked).length} nodes
   - Unlocked (vectors): ${unlockedTopLevel.length} nodes`);
   
@@ -281,10 +282,10 @@ export async function exportAsHybridSVG(nodes, page, stage) {
         const pngSrc = await svgDataUrlToPng(node.src, node.w, node.h);
         const nodeWithPng = { ...node, src: pngSrc };
         vectorElements.push(nodeToSVGElement(nodeWithPng, nodes));
-        console.log(`  ✓ Icon converted: ${node.name || 'Icon'}`);
+        logger.info(`  ✓ Icon converted: ${node.name || 'Icon'}`);
       } catch (err) {
         vectorElements.push(nodeToSVGElement(node, nodes));
-        console.warn(`  ⚠️ Icon conversion failed: ${node.name}`);
+        logger.warn(`  ⚠️ Icon conversion failed: ${node.name}`);
       }
     } else {
       vectorElements.push(nodeToSVGElement(node, nodes));

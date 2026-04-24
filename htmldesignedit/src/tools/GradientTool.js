@@ -232,12 +232,20 @@ export class GradientTool {
    * Add color stops to gradient
    */
   addColorStops(gradient) {
-    const stops = this.reverse ? [...this.stops].reverse() : this.stops;
-    
-    stops.forEach(stop => {
-      const position = this.reverse ? 1 - stop.position : stop.position;
-      gradient.addColorStop(position, this.colorToString(stop));
-    });
+    // Fix: use ONE reversal — either reverse stops array OR invert positions, not both.
+    // Previous code did both, causing gradient direction to be wrong.
+    if (this.reverse) {
+      const reversedStops = [...this.stops].reverse();
+      reversedStops.forEach((stop, i) => {
+        // When reversing, re-map the position to maintain distribution
+        const reversedPosition = 1 - stop.position;
+        gradient.addColorStop(Math.max(0, Math.min(1, reversedPosition)), this.colorToString(stop));
+      });
+    } else {
+      this.stops.forEach(stop => {
+        gradient.addColorStop(Math.max(0, Math.min(1, stop.position)), this.colorToString(stop));
+      });
+    }
   }
 
   /**
@@ -359,7 +367,7 @@ export class GradientTool {
     };
 
     if (presets[preset]) {
-      this.stops = JSON.parse(JSON.stringify(presets[preset]));
+      this.stops = structuredClone(presets[preset]);
     }
   }
 

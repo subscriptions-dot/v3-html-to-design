@@ -1,4 +1,9 @@
 import React, { useMemo, useState, useEffect } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Label } from "./ui/label";
 
 const SAVED_SIZES_KEY = "webcanvas_custom_sizes";
 
@@ -36,14 +41,14 @@ export default function ImportWizard({
   isImporting,
 }) {
   const [savedSizes, setSavedSizes] = useState(() => loadSavedSizes());
-  
+
   // Reload saved sizes when dialog opens
   useEffect(() => {
     if (open) {
       setSavedSizes(loadSavedSizes());
     }
   }, [open]);
-  
+
   const presets = useMemo(() => {
     return [...defaultPresets, ...savedSizes.map(s => ({
       label: `${s.label || 'Custom'} ${s.w}×${s.h}`,
@@ -52,12 +57,11 @@ export default function ImportWizard({
       isCustom: true
     }))];
   }, [savedSizes]);
-  
+
   // Validate presetKey when dialog opens - ensure it matches an available preset
-  // Note: savedSizes is initialized synchronously so this won't have race conditions
   useEffect(() => {
     if (!open) return;
-    
+
     if (state.sizeMode === 'preset') {
       const validKeys = presets.map(p => `${p.w}x${p.h}`);
       if (!validKeys.includes(state.presetKey)) {
@@ -79,25 +83,25 @@ export default function ImportWizard({
     if (!detected) return "—";
     return `${detected.width} × ${detected.height}`;
   }, [detected]);
-  
+
   const handleSaveCustomSize = () => {
     const w = state.customW;
     const h = state.customH;
     if (!w || !h || w < 1 || h < 1) return;
-    
+
     const exists = savedSizes.some(s => s.w === w && s.h === h);
     if (exists) {
       alert(`Size ${w}×${h} is already saved!`);
       return;
     }
-    
+
     const label = prompt(`Enter a name for this size (${w}×${h}):`, `Custom ${w}×${h}`);
     if (!label) return;
-    
+
     const newSizes = [...savedSizes, { label, w, h }];
     setSavedSizes(newSizes);
     saveSizes(newSizes);
-    
+
     // Update preset key and switch to preset mode with the saved size
     setState(s => ({
       ...s,
@@ -107,13 +111,13 @@ export default function ImportWizard({
       customH: h
     }));
   };
-  
+
   const handleDeleteSavedSize = (index) => {
     const newSizes = savedSizes.filter((_, i) => i !== index);
     setSavedSizes(newSizes);
     saveSizes(newSizes);
   };
-  
+
   const handleSelectSavedSize = (size) => {
     setState(s => ({
       ...s,
@@ -123,139 +127,143 @@ export default function ImportWizard({
     }));
   };
 
-  if (!open) return null;
-
   return (
-    <div style={styles.backdrop}>
-      <div style={styles.modal}>
-        <div style={styles.head}>
-          <div style={{ fontWeight: 900, letterSpacing: 1 }}>IMPORT HTML</div>
-          <button onClick={onCancel} style={styles.x}>✕</button>
+    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onCancel(); }}>
+      <DialogContent className="max-w-[520px] bg-[#0B1220] border-border text-foreground">
+        <DialogHeader>
+          <DialogTitle className="font-black tracking-widest uppercase">IMPORT HTML</DialogTitle>
+          <DialogDescription className="sr-only">
+            Configure import size, fitting behavior, and visual options before converting HTML into canvas layers.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="text-muted-foreground text-xs mb-2">
+          Detected content size: <b className="text-foreground">{detectedLabel}</b>
         </div>
 
-        <div style={{ color: "#9CA3AF", fontSize: 12, marginBottom: 10 }}>
-          Detected content size: <b style={{ color: "white" }}>{detectedLabel}</b>
-        </div>
-
-        <div style={styles.block}>
-          <div style={styles.row}>
-            <label style={styles.radio}>
-              <input
-                type="radio"
-                checked={state.sizeMode === "useDetected"}
-                onChange={() => {
-                  if (detected) {
-                    setState((s) => ({ 
-                      ...s, 
-                      sizeMode: "useDetected",
-                      customW: detected.width,
-                      customH: detected.height
-                    }));
-                  } else {
-                    setState((s) => ({ ...s, sizeMode: "useDetected" }));
-                  }
-                }}
-              />
-              <span>Use Detected Size</span>
-            </label>
-          </div>
-
-          <div style={styles.row}>
-            <label style={styles.radio}>
-              <input
-                type="radio"
-                checked={state.sizeMode === "preset"}
-                onChange={() => {
-                  // Guard against undefined presetKey - default to first preset
-                  const key = state.presetKey || (presets[0] ? `${presets[0].w}x${presets[0].h}` : '1080x1350');
-                  const [w, h] = key.split('x').map(Number);
-                  setState((s) => ({ 
-                    ...s, 
-                    sizeMode: "preset",
-                    presetKey: key,
-                    customW: w || 1080,
-                    customH: h || 1350
+        <div className="bg-white/5 border border-white/10 rounded-xl p-3 mb-3 flex flex-col gap-2.5">
+          <Label className="flex items-center gap-2 cursor-pointer font-normal text-[13px]">
+            <input
+              type="radio"
+              checked={state.sizeMode === "useDetected"}
+              onChange={() => {
+                if (detected) {
+                  setState((s) => ({
+                    ...s,
+                    sizeMode: "useDetected",
+                    customW: detected.width,
+                    customH: detected.height
                   }));
-                }}
-              />
-              <span>Use Preset</span>
-            </label>
-          </div>
+                } else {
+                  setState((s) => ({ ...s, sizeMode: "useDetected" }));
+                }
+              }}
+              className="accent-primary"
+            />
+            <span>Use Detected Size</span>
+          </Label>
+
+          <Label className="flex items-center gap-2 cursor-pointer font-normal text-[13px]">
+            <input
+              type="radio"
+              checked={state.sizeMode === "preset"}
+              onChange={() => {
+                const key = state.presetKey || (presets[0] ? `${presets[0].w}x${presets[0].h}` : '1080x1350');
+                const [w, h] = key.split('x').map(Number);
+                setState((s) => ({
+                  ...s,
+                  sizeMode: "preset",
+                  presetKey: key,
+                  customW: w || 1080,
+                  customH: h || 1350
+                }));
+              }}
+              className="accent-primary"
+            />
+            <span>Use Preset</span>
+          </Label>
 
           {state.sizeMode === "preset" && (
-            <select
-              style={styles.input}
+            <Select
               value={state.presetKey}
-              onChange={(e) => {
-                const key = e.target.value;
+              onValueChange={(key) => {
                 const [w, h] = key.split('x').map(Number);
                 setState((s) => ({ ...s, presetKey: key, customW: w, customH: h }));
               }}
             >
-              {presets.map((p, i) => (
-                <option key={`${p.w}x${p.h}-${i}`} value={`${p.w}x${p.h}`}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="bg-black/25 border-white/10 ml-6 w-auto h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {presets.map((p, i) => (
+                  <SelectItem key={`${p.w}x${p.h}-${i}`} value={`${p.w}x${p.h}`}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
 
-          <div style={styles.row}>
-            <label style={styles.radio}>
-              <input
-                type="radio"
-                checked={state.sizeMode === "custom"}
-                onChange={() => setState((s) => ({ ...s, sizeMode: "custom" }))}
-              />
-              <span>Custom</span>
-            </label>
-          </div>
+          <Label className="flex items-center gap-2 cursor-pointer font-normal text-[13px]">
+            <input
+              type="radio"
+              checked={state.sizeMode === "custom"}
+              onChange={() => setState((s) => ({ ...s, sizeMode: "custom" }))}
+              className="accent-primary"
+            />
+            <span>Custom</span>
+          </Label>
 
           {state.sizeMode === "custom" && (
-            <>
-              <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
-                <div style={{ flex: 1 }}>
-                  <div style={styles.small}>W</div>
-                  <input
-                    style={styles.input}
+            <div className="ml-6">
+              <div className="flex gap-2 items-end">
+                <div className="flex-1 space-y-1">
+                  <Label htmlFor="import-custom-width" className="text-[11px] text-muted-foreground font-bold">W</Label>
+                  <Input
+                    id="import-custom-width"
+                    name="import_custom_width"
                     type="number"
                     value={state.customW}
                     onChange={(e) => setState((s) => ({ ...s, customW: +e.target.value }))}
+                    className="bg-black/25 border-white/10 h-9"
                   />
                 </div>
-                <div style={{ flex: 1 }}>
-                  <div style={styles.small}>H</div>
-                  <input
-                    style={styles.input}
+                <div className="flex-1 space-y-1">
+                  <Label htmlFor="import-custom-height" className="text-[11px] text-muted-foreground font-bold">H</Label>
+                  <Input
+                    id="import-custom-height"
+                    name="import_custom_height"
                     type="number"
                     value={state.customH}
                     onChange={(e) => setState((s) => ({ ...s, customH: +e.target.value }))}
+                    className="bg-black/25 border-white/10 h-9"
                   />
                 </div>
-                <button
+                <Button
+                  variant="outline"
                   onClick={handleSaveCustomSize}
-                  style={styles.btnSave}
+                  className="bg-green-500/15 border-green-500/50 text-green-500 hover:bg-green-500/30 hover:text-green-500 h-9"
                   title="Save this size for future use"
                 >
-                  <i className="ri-save-line" /> Save
-                </button>
+                  <i className="ri-save-line mr-1" /> Save
+                </Button>
               </div>
-              
+
               {savedSizes.length > 0 && (
-                <div style={{ marginTop: 10 }}>
-                  <div style={styles.small}>Saved Sizes</div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                <div className="mt-3">
+                  <Label className="text-[11px] text-muted-foreground font-bold mb-1.5 block">Saved Sizes</Label>
+                  <div className="flex flex-wrap gap-1.5">
                     {savedSizes.map((size, i) => (
-                      <div key={i} style={styles.savedChip}>
-                        <span 
+                      <div key={i} className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-500/15 border border-blue-500/30 rounded-lg text-blue-400 text-[11px] font-semibold">
+                        <span
                           onClick={() => handleSelectSavedSize(size)}
-                          style={{ cursor: "pointer" }}
+                          className="cursor-pointer"
                         >
                           {size.label || `${size.w}×${size.h}`}
                         </span>
-                        <button 
+                        <button
                           onClick={() => handleDeleteSavedSize(i)}
-                          style={styles.chipDelete}
+                          className="bg-transparent border-0 text-muted-foreground cursor-pointer text-sm p-0 ml-0.5 leading-none hover:text-foreground"
                           title="Delete"
                         >
                           ×
@@ -265,99 +273,61 @@ export default function ImportWizard({
                   </div>
                 </div>
               )}
-            </>
+            </div>
           )}
         </div>
 
-          <div style={styles.block}>
-          <div style={styles.small}>Import Settings</div>
-          <select
-            style={styles.input}
+        <div className="bg-white/5 border border-white/10 rounded-xl p-3">
+          <Label className="text-[11px] text-muted-foreground font-bold mb-1.5 block">Import Settings</Label>
+          <Select
             value={state.fitMode}
-            onChange={(e) => setState((s) => ({ ...s, fitMode: e.target.value }))}
+            onValueChange={(val) => setState((s) => ({ ...s, fitMode: val }))}
           >
-            <option value="fit">Fit to Artboard (Safe)</option>
-            <option value="fill">Fill Artboard (Crop)</option>
-            <option value="none">Original Size (May Clip)</option>
-          </select>
+            <SelectTrigger className="bg-black/25 border-white/10 h-9">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="fit">Fit to Artboard (Safe)</SelectItem>
+              <SelectItem value="fill">Fill Artboard (Crop)</SelectItem>
+              <SelectItem value="none">Original Size (May Clip)</SelectItem>
+            </SelectContent>
+          </Select>
 
-          <label style={styles.check}>
+          <Label className="flex items-center gap-2 mt-3 cursor-pointer text-[13px] text-gray-300 font-normal">
             <input
               type="checkbox"
               checked={state.center}
               onChange={(e) => setState((s) => ({ ...s, center: e.target.checked }))}
+              className="accent-primary"
             />
             Center align content
-          </label>
-          
+          </Label>
+
           {/* Strict Contact Note */}
-          <div style={{ marginTop: 12, padding: 8, background: 'rgba(255,200,0,0.1)', border: '1px solid rgba(255,200,0,0.3)', borderRadius: 8, fontSize: 11, color: '#FCD34D' }}>
-             <i className="ri-alert-fill" style={{ marginRight: 4, verticalAlign: 'middle' }} />
-             <strong>Strict Import:</strong> Content outside artboard bounds will be clipped to prevent blank canvas issues.
+          <div className="mt-3 p-2.5 bg-yellow-500/10 border border-yellow-500/30 rounded-lg text-[11px] text-yellow-500 leading-tight">
+            <i className="ri-alert-fill mr-1 align-middle" />
+            <strong>Strict Import:</strong> Content outside artboard bounds will be clipped to prevent blank canvas issues.
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 14 }}>
-          <button onClick={onCancel} style={styles.btnGhost} disabled={isImporting}>Cancel</button>
-          <button onClick={onImport} style={{...styles.btnPrimary, opacity: isImporting ? 0.7 : 1}} disabled={isImporting}>
+        <div className="flex justify-end gap-2 mt-2">
+          <Button
+            variant="ghost"
+            onClick={onCancel}
+            disabled={isImporting}
+            className="font-bold border border-white/10 hover:bg-white/10"
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={onImport}
+            disabled={isImporting}
+            className="font-black bg-blue-600 hover:bg-blue-700 text-white px-5"
+          >
             {isImporting ? "Importing..." : "Import"}
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
-
-const styles = {
-  backdrop: {
-    position: "fixed", inset: 0, background: "rgba(0,0,0,.6)",
-    display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999
-  },
-  modal: {
-    width: 520, maxWidth: "92vw",
-    background: "#0B1220", border: "1px solid rgba(255,255,255,.08)",
-    borderRadius: 16, padding: 14, color: "white",
-    boxShadow: "0 30px 80px rgba(0,0,0,.6)"
-  },
-  head: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
-  x: { background: "transparent", border: "0", color: "#9CA3AF", fontSize: 18, cursor: "pointer" },
-  block: {
-    background: "rgba(255,255,255,.03)",
-    border: "1px solid rgba(255,255,255,.06)",
-    borderRadius: 14, padding: 12, marginTop: 10
-  },
-  row: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  radio: { display: "flex", gap: 10, alignItems: "center", cursor: "pointer", fontSize: 13 },
-  input: {
-    width: "100%", padding: "10px 10px",
-    borderRadius: 12, border: "1px solid rgba(255,255,255,.08)",
-    background: "rgba(0,0,0,.25)", color: "white", outline: "none"
-  },
-  small: { fontSize: 11, color: "#9CA3AF", marginBottom: 6, fontWeight: 700 },
-  check: { display: "flex", gap: 10, alignItems: "center", marginTop: 10, fontSize: 13, color: "#D1D5DB" },
-  btnPrimary: {
-    padding: "10px 14px", borderRadius: 12, border: "0",
-    background: "#2563EB", color: "white", fontWeight: 900, cursor: "pointer"
-  },
-  btnGhost: {
-    padding: "10px 14px", borderRadius: 12, border: "1px solid rgba(255,255,255,.12)",
-    background: "transparent", color: "white", fontWeight: 800, cursor: "pointer"
-  },
-  btnSave: {
-    padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(34,197,94,.5)",
-    background: "rgba(34,197,94,.15)", color: "#22C55E", fontWeight: 700, 
-    cursor: "pointer", fontSize: 12, display: "flex", alignItems: "center", gap: 4,
-    whiteSpace: "nowrap"
-  },
-  savedChip: {
-    display: "flex", alignItems: "center", gap: 4,
-    padding: "6px 10px", borderRadius: 8,
-    background: "rgba(59,130,246,.15)", border: "1px solid rgba(59,130,246,.3)",
-    color: "#60A5FA", fontSize: 11, fontWeight: 600
-  },
-  chipDelete: {
-    background: "transparent", border: "0", color: "#9CA3AF", 
-    cursor: "pointer", fontSize: 14, padding: 0, marginLeft: 2,
-    lineHeight: 1
-  }
-};

@@ -30,9 +30,22 @@ class ErrorBoundary extends React.Component {
     // Log error for debugging
     console.error('❌ ErrorBoundary caught an error:', error, errorInfo);
     
-    // You can also log to an error reporting service here
-    // Example: Sentry.captureException(error, { extra: errorInfo });
-    
+    // Attempt to log to backend on port 5008
+    try {
+      fetch('http://localhost:5008/api/log-error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: error.toString(),
+          stack: errorInfo.componentStack,
+          component: 'ReactErrorBoundary',
+          userAgent: navigator.userAgent
+        })
+      }).catch(e => console.warn('Could not log to backend:', e));
+    } catch (e) {
+      console.warn('Could not send error report:', e);
+    }
+
     this.setState({
       error: error,
       errorInfo: errorInfo
@@ -51,70 +64,147 @@ class ErrorBoundary extends React.Component {
     });
   };
 
+  handleCopyError = () => {
+    const { error, errorInfo } = this.state;
+    const text = `Error: ${error?.toString()}\n\nStack Trace:\n${errorInfo?.componentStack}`;
+    
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        this.setState({ copied: true });
+        setTimeout(() => this.setState({ copied: false }), 2000);
+      }).catch(err => {
+        console.error('Could not copy text: ', err);
+        this.fallbackCopyText(text);
+      });
+    } else {
+      this.fallbackCopyText(text);
+    }
+  };
+
+  fallbackCopyText = (text) => {
+    const textArea = document.createElement("textarea");
+    textArea.value = text;
+    document.body.appendChild(textArea);
+    textArea.select();
+    try {
+      document.execCommand('copy');
+      alert('Error details copied to clipboard (fallback)!');
+    } catch (err) {
+      console.error('Fallback copy failed', err);
+    }
+    document.body.removeChild(textArea);
+  };
+
   render() {
     if (this.state.hasError) {
-      // Custom fallback UI
       return (
         <div style={{
           padding: '40px',
-          backgroundColor: '#1a1a1a',
+          backgroundColor: '#0a0d12',
           color: '#ffffff',
           minHeight: '100vh',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          fontFamily: 'system-ui, -apple-system, sans-serif'
+          fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+          backgroundImage: 'radial-gradient(circle at 50% 50%, #1a1f2e 0%, #0a0d12 100%)'
         }}>
-          <div style={{ maxWidth: '600px', textAlign: 'center' }}>
-            <h1 style={{ 
-              fontSize: '48px', 
-              marginBottom: '20px',
-              color: '#ff5252'
+          <div style={{ 
+            maxWidth: '640px', 
+            textAlign: 'center',
+            backgroundColor: 'rgba(20, 25, 35, 0.8)',
+            padding: '60px',
+            borderRadius: '24px',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
+            backdropFilter: 'blur(20px)',
+            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)'
+          }}>
+            <div style={{ 
+              fontSize: '64px', 
+              marginBottom: '24px',
+              filter: 'drop-shadow(0 0 10px rgba(239, 68, 68, 0.3))'
             }}>
-              ⚠️ Oops!
-            </h1>
+              ⚠️
+            </div>
             
-            <h2 style={{ 
-              fontSize: '24px', 
-              marginBottom: '20px',
-              fontWeight: 'normal'
+            <h1 style={{ 
+              fontSize: '32px', 
+              marginBottom: '16px',
+              fontWeight: '700',
+              letterSpacing: '-0.02em',
+              background: 'linear-gradient(to right, #fff, #94a3b8)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent'
             }}>
-              Something went wrong
-            </h2>
+              Runtime Error Detected
+            </h1>
             
             <p style={{ 
               fontSize: '16px', 
-              marginBottom: '30px',
-              color: '#aaaaaa',
-              lineHeight: '1.5'
+              marginBottom: '32px',
+              color: '#94a3b8',
+              lineHeight: '1.6'
             }}>
-              The application encountered an error and couldn't continue. 
-              Don't worry—your work may still be saved in the browser's auto-save.
+              We've encountered an unexpected issue. The error has been logged automatically. 
+              You can try to recover by reloading or resetting the state.
             </p>
             
             {this.state.error && (
               <div style={{
-                backgroundColor: '#2a2a2a',
-                padding: '20px',
-                borderRadius: '8px',
-                marginBottom: '30px',
+                backgroundColor: 'rgba(0, 0, 0, 0.3)',
+                padding: '24px',
+                borderRadius: '16px',
+                marginBottom: '32px',
                 textAlign: 'left',
-                fontSize: '14px',
-                fontFamily: 'monospace',
-                color: '#ff7777',
-                maxHeight: '200px',
-                overflow: 'auto'
+                fontSize: '13px',
+                fontFamily: '"Fira Code", "JetBrains Mono", monospace',
+                color: '#f87171',
+                maxHeight: '220px',
+                overflow: 'auto',
+                border: '1px solid rgba(239, 68, 68, 0.15)',
+                boxShadow: 'inset 0 2px 4px 0 rgba(0, 0, 0, 0.06)'
               }}>
-                <strong>Error:</strong> {this.state.error.toString()}
-                {this.state.errorInfo && (
-                  <details style={{ marginTop: '10px', color: '#999' }}>
-                    <summary style={{ cursor: 'pointer' }}>Stack Trace</summary>
-                    <pre style={{ 
-                      marginTop: '10px', 
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                  <strong style={{ opacity: 0.8, color: '#fca5a5' }}>FATAL_EXCEPTION</strong>
+                  <button 
+                    onClick={this.handleCopyError}
+                    style={{
+                      padding: '6px 12px',
                       fontSize: '12px',
+                      backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                      color: '#ddd',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      borderRadius: '8px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                    onMouseOver={(e) => {
+                      e.target.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+                      e.target.style.borderColor = 'rgba(255, 255, 255, 0.2)';
+                    }}
+                    onMouseOut={(e) => {
+                      e.target.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+                      e.target.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+                    }}
+                  >
+                    <span>{this.state.copied ? '✅' : '📋'}</span> {this.state.copied ? 'Copied to Clipboard!' : 'Copy Entire Error & Trace'}
+                  </button>
+                </div>
+                <div style={{ fontWeight: '600', marginBottom: '8px' }}>{this.state.error.toString()}</div>
+                {this.state.errorInfo && (
+                  <details style={{ marginTop: '12px' }}>
+                    <summary style={{ cursor: 'pointer', opacity: 0.5, fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>View Trace Details</summary>
+                    <pre style={{ 
+                      marginTop: '12px', 
+                      fontSize: '11px',
                       whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-all'
+                      wordBreak: 'break-all',
+                      opacity: 0.7,
+                      color: '#94a3b8'
                     }}>
                       {this.state.errorInfo.componentStack}
                     </pre>
@@ -123,52 +213,54 @@ class ErrorBoundary extends React.Component {
               </div>
             )}
             
-            <div style={{ display: 'flex', gap: '15px', justifyContent: 'center' }}>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
               <button
                 onClick={this.handleReload}
                 style={{
-                  padding: '12px 24px',
-                  fontSize: '16px',
-                  backgroundColor: '#4CAF50',
+                  padding: '12px 28px',
+                  fontSize: '14px',
+                  backgroundColor: '#3b82f6',
                   color: 'white',
                   border: 'none',
-                  borderRadius: '6px',
+                  borderRadius: '12px',
                   cursor: 'pointer',
-                  fontWeight: 'bold',
-                  transition: 'background-color 0.2s'
+                  fontWeight: '600',
+                  transition: 'all 0.2s ease',
+                  boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
                 }}
-                onMouseOver={(e) => e.target.style.backgroundColor = '#45a049'}
-                onMouseOut={(e) => e.target.style.backgroundColor = '#4CAF50'}
+                onMouseOver={(e) => e.target.style.transform = 'translateY(-1px)'}
+                onMouseOut={(e) => e.target.style.transform = 'translateY(0)'}
               >
-                🔄 Reload Application
+                Reload App
               </button>
               
               <button
                 onClick={this.handleReset}
                 style={{
-                  padding: '12px 24px',
-                  fontSize: '16px',
-                  backgroundColor: '#2196F3',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '6px',
+                  padding: '12px 28px',
+                  fontSize: '14px',
+                  backgroundColor: '#1e293b',
+                  color: '#f1f5f9',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  borderRadius: '12px',
                   cursor: 'pointer',
-                  fontWeight: 'bold',
-                  transition: 'background-color 0.2s'
+                  fontWeight: '600',
+                  transition: 'all 0.2s ease'
                 }}
-                onMouseOver={(e) => e.target.style.backgroundColor = '#0b7dda'}
-                onMouseOut={(e) => e.target.style.backgroundColor = '#2196F3'}
+                onMouseOver={(e) => e.target.style.backgroundColor = '#334155'}
+                onMouseOut={(e) => e.target.style.backgroundColor = '#1e293b'}
               >
-                ↩️ Try Again
+                Reset Workspace
               </button>
             </div>
             
             <p style={{ 
-              marginTop: '30px',
-              fontSize: '14px',
-              color: '#666'
+              marginTop: '40px',
+              fontSize: '12px',
+              color: '#475569',
+              fontWeight: '500'
             }}>
-              If the error persists, try refreshing the page or clearing your browser cache.
+              PRO TIP: Send the copied error to support for faster resolution.
             </p>
           </div>
         </div>

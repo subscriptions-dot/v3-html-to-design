@@ -1,6 +1,36 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react' ;
+
 import { useEditorStore } from '../store/editorStore';
 import WebFont from 'webfontloader';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import TextStylesPanel from './TextStylesPanel';
+import TextActionsPanel from './TextActionsPanel';
+
+import {
+  INLINE_STYLE_KEYS,
+  getStoredSelectionRange,
+} from '../utils/text/richTextRuns';
+
+
+const getSelectionOffsets = (root) => {
+  const selection = window.getSelection();
+  if (!root || !selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null;
+
+  const startRange = range.cloneRange();
+  startRange.selectNodeContents(root);
+  startRange.setEnd(range.startContainer, range.startOffset);
+
+  const endRange = range.cloneRange();
+  endRange.selectNodeContents(root);
+  endRange.setEnd(range.endContainer, range.endOffset);
+
+  return {
+    start: startRange.toString().length,
+    end: endRange.toString().length,
+  };
+};
 
 const SYSTEM_FONTS = [
   'Arial', 'Helvetica', 'Times New Roman', 'Georgia', 'Courier New',
@@ -16,18 +46,28 @@ const GOOGLE_FONTS = [
 ];
 
 const ALL_FONTS = [...SYSTEM_FONTS, ...GOOGLE_FONTS];
+const RECENT_FONTS_KEY = 'lumixai_recent_fonts';
+
+const getRecentFonts = () => {
+  try {
+    const raw = localStorage.getItem(RECENT_FONTS_KEY);
+    if (raw) return JSON.parse(raw).slice(0, 5);
+  } catch {/* noop */}
+  return [];
+};
+const pushRecentFont = (font) => {
+  if (!font) return;
+  try {
+    const list = getRecentFonts().filter(f => f !== font);
+    list.unshift(font);
+    localStorage.setItem(RECENT_FONTS_KEY, JSON.stringify(list.slice(0, 5)));
+  } catch {/* noop */}
+};
+
 const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 30, 36, 48, 60, 72, 96];
 const LEADING_PT_OPTIONS = [6, 8, 9, 10, 11, 12, 14, 16, 18, 24, 30, 36, 48, 60, 72, 150, 300];
 const TRACKING_OPTIONS = [-100, -75, -50, -25, -10, -5, 0, 5, 10, 25, 50, 75, 100, 200];
 const loadedFonts = new Set(SYSTEM_FONTS);
-const INLINE_STYLE_KEYS = new Set([
-  'fill',
-  'fontFamily',
-  'fontSize',
-  'fontWeight',
-  'fontStyle',
-  'textDecoration'
-]);
 const FONT_SUBFAMILIES = [
   { id: 'thin', label: '100 Thin', weight: 100, italic: false },
   { id: 'light', label: '300 Light', weight: 300, italic: false },
@@ -104,95 +144,6 @@ const inputStyle = (isDark) => ({
   boxSizing: 'border-box'
 });
 
-const pickBaseStyleFromNode = (node) => ({
-  fill: node.fill || '#000000',
-  fontFamily: node.fontFamily || 'Arial',
-  fontSize: node.fontSize || 16,
-  fontWeight: node.fontWeight || ((node.fontStyle || '').includes('bold') ? 700 : 400),
-  fontStyle: (node.fontStyle || '').includes('italic') ? 'italic' : 'normal',
-  textDecoration: node.textDecoration || ''
-});
-
-const mergeAdjacentRuns = (runs) => {
-  const out = [];
-  runs.forEach((run) => {
-    const text = String(run?.text || '');
-    if (!text.length) return;
-    const style = {
-      fill: run.fill,
-      fontFamily: run.fontFamily,
-      fontSize: run.fontSize,
-      fontWeight: run.fontWeight,
-      fontStyle: run.fontStyle,
-      textDecoration: run.textDecoration
-    };
-    const prev = out[out.length - 1];
-    if (
-      prev &&
-      prev.fill === style.fill &&
-      prev.fontFamily === style.fontFamily &&
-      prev.fontSize === style.fontSize &&
-      prev.fontWeight === style.fontWeight &&
-      prev.fontStyle === style.fontStyle &&
-      prev.textDecoration === style.textDecoration
-    ) {
-      prev.text += text;
-    } else {
-      out.push({ ...style, text });
-    }
-  });
-  return out;
-};
-
-const buildRunsFromNode = (node) => {
-  const text = node.text || '';
-  const base = pickBaseStyleFromNode(node);
-  if (Array.isArray(node.richRuns) && node.richRuns.length) {
-    const combined = node.richRuns.map((run) => ({
-      ...base,
-      ...run,
-      text: String(run?.text || '')
-    }));
-    const joined = combined.map((r) => r.text).join('');
-    if (joined === text) return mergeAdjacentRuns(combined);
-  }
-  return [{ ...base, text }];
-};
-
-const applyInlineStyleToRange = (node, start, end, patch) => {
-  const text = node.text || '';
-  const safeStart = Math.max(0, Math.min(start, text.length));
-  const safeEnd = Math.max(safeStart, Math.min(end, text.length));
-  if (safeStart === safeEnd) return null;
-
-  const runs = buildRunsFromNode(node);
-  let offset = 0;
-  const next = [];
-  runs.forEach((run) => {
-    const runText = String(run.text || '');
-    const runStart = offset;
-    const runEnd = offset + runText.length;
-    offset = runEnd;
-    if (safeEnd <= runStart || safeStart >= runEnd) {
-      next.push(run);
-      return;
-    }
-
-    const localStart = Math.max(0, safeStart - runStart);
-    const localEnd = Math.min(runText.length, safeEnd - runStart);
-    const before = runText.slice(0, localStart);
-    const selected = runText.slice(localStart, localEnd);
-    const after = runText.slice(localEnd);
-    const stylePart = { ...run, ...patch };
-
-    if (before) next.push({ ...run, text: before });
-    if (selected) next.push({ ...stylePart, text: selected });
-    if (after) next.push({ ...run, text: after });
-  });
-
-  return mergeAdjacentRuns(next);
-};
-
 export default function TextFormattingPanel() {
   const { nodes, selectedIds, updateNode } = useEditorStore();
   const theme = useEditorStore((s) => s.theme);
@@ -201,6 +152,8 @@ export default function TextFormattingPanel() {
 
   const [loadingFont, setLoadingFont] = useState(null);
   const [recentTextColors, setRecentTextColors] = useState([]);
+  const [recentFonts, setRecentFonts] = useState(getRecentFonts());
+
   const [fontSizeDraft, setFontSizeDraft] = useState('');
   const [leadingDraft, setLeadingDraft] = useState('');
   const [trackingDraft, setTrackingDraft] = useState('');
@@ -210,34 +163,40 @@ export default function TextFormattingPanel() {
     paragraph: true,
     dynamic: false,
     bullets: false,
-    content: false
+    content: false,
+    typeEffects: true
   });
 
   const toggleSection = (key) => {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const updateText = (props) => {
-    if (!selectedNode) return;
+  const persistEditorSelection = () => {
+    if (!selectedNode?._isEditing) return getStoredSelectionRange(selectedNode);
+    const editor = document.querySelector(`[data-text-editor-id="${selectedNode.id}"]`);
+    const offsets = getSelectionOffsets(editor);
+    if (!offsets) return getStoredSelectionRange(selectedNode);
+    updateNode(selectedNode.id, {
+      _editingSelectionStart: offsets.start,
+      _editingSelectionEnd: offsets.end,
+    }, { withHistory: false });
+    return offsets;
+  };
+
+  const updateText = (props, rangeOverride = null) => {
+    const currentNode = selectedNode
+      ? useEditorStore.getState().nodes.find((n) => n.id === selectedNode.id) || selectedNode
+      : null;
+    if (!currentNode) return;
     const patchKeys = Object.keys(props);
     const isInlinePatch = patchKeys.some((k) => INLINE_STYLE_KEYS.has(k));
-    const selStart = Number(selectedNode._editingSelectionStart || 0);
-    const selEnd = Number(selectedNode._editingSelectionEnd || 0);
-    const hasRange = selEnd > selStart;
-
-    if (isInlinePatch && hasRange) {
-      const richRuns = applyInlineStyleToRange(selectedNode, selStart, selEnd, props);
-      if (richRuns) {
-        updateNode(selectedNode.id, { richRuns }, { withHistory: false });
-        return;
-      }
-    }
 
     const next = { ...props };
-    if (Object.prototype.hasOwnProperty.call(props, 'text')) {
+    if (isInlinePatch || Object.prototype.hasOwnProperty.call(props, 'text')) {
       next.richRuns = undefined;
+      next._editingTypingStyle = undefined;
     }
-    updateNode(selectedNode.id, next, { withHistory: true });
+    updateNode(currentNode.id, next, { withHistory: false });
   };
 
   const loadGoogleFont = (fontName) => {
@@ -262,7 +221,7 @@ export default function TextFormattingPanel() {
   const align = selectedNode?.align || 'left';
   const justifyMode = selectedNode?.justifyMode || 'all';
   const fontStyle = selectedNode?.fontStyle || '';
-  const isBold = fontStyle.includes('bold');
+  const isBold = fontStyle.includes('bold') || Number(selectedNode?.fontWeight || 0) >= 600;
   const isItalic = fontStyle.includes('italic');
   const fontWeight = selectedNode?.fontWeight || (isBold ? 700 : 400);
   const textType = selectedNode?.textType || (selectedNode?.wrap === 'none' ? 'point' : 'paragraph');
@@ -305,12 +264,17 @@ export default function TextFormattingPanel() {
     );
   }
 
+  // BUG-08: show range selection indicator
+  const editSelStart = Number(selectedNode._editingSelectionStart || 0);
+  const editSelEnd = Number(selectedNode._editingSelectionEnd || 0);
+  const hasActiveRange = editSelEnd > editSelStart;
+
   const setJustifyMode = (mode) => updateText({ align: 'justify', justifyMode: mode });
 
   const toggleBold = () => {
     let next = (fontStyle || '').replace('bold', '').trim();
     if (!isBold) next = next ? `bold ${next}` : 'bold';
-    updateText({ fontStyle: next });
+    updateText({ fontStyle: next, fontWeight: isBold ? 400 : 700 });
   };
 
   const toggleItalic = () => {
@@ -335,7 +299,8 @@ export default function TextFormattingPanel() {
   };
 
   const applyTextColor = (color) => {
-    updateText({ fill: color });
+    const range = persistEditorSelection();
+    updateText({ fill: color }, range);
     setRecentTextColors((prev) => [color, ...prev.filter((c) => c !== color)].slice(0, 10));
   };
 
@@ -371,20 +336,79 @@ export default function TextFormattingPanel() {
   };
 
   return (
-    <div style={{ height: '100%', overflowY: 'auto', background: isDark ? '#2f2f2f' : '#fff', fontFamily: '"Open Sans", sans-serif' }}>
+    <div
+      data-text-edit-ui="true"
+      onMouseDownCapture={(e) => {
+        persistEditorSelection();
+        if (e.target.closest('button') || e.target.closest('input') || e.target.closest('label')) {
+          e.stopPropagation();
+        }
+      }}
+      style={{ height: '100%', overflowY: 'auto', background: isDark ? '#2f2f2f' : '#fff', fontFamily: '"Open Sans", sans-serif' }}
+    >
       <div style={{ padding: '8px 12px', borderBottom: `1px solid ${isDark ? '#444' : '#ddd'}`, color: isDark ? '#e8eaed' : '#222', fontSize: 12, display: 'flex', justifyContent: 'space-between' }}>
         <span>Type Layer</span>
         <span style={{ color: '#3b82f6' }}>{loadingFont ? 'Loading font…' : ''}</span>
       </div>
 
+      {/* BUG-08: Per-range styling indicator */}
+      {hasActiveRange ? (
+        <div style={{ padding: '4px 12px', background: '#1e3a5f', color: '#60a5fa', fontSize: 10, borderBottom: '1px solid #2d4a6f' }}>
+          ✏️ Styling chars {editSelStart}–{editSelEnd} (selected range)
+        </div>
+      ) : selectedNode._isEditing ? (
+        <div style={{ padding: '4px 12px', background: '#1a2535', color: '#6b7280', fontSize: 10, borderBottom: '1px solid #2f3f55' }}>
+          Select text to style a range
+        </div>
+      ) : null}
+
       <Section title="Character" open={openSections.character} onToggle={() => toggleSection('character')} isDark={isDark}>
         <div style={{ display: 'grid', gap: 8 }}>
-          <select value={fontFamily} onChange={(e) => { loadGoogleFont(e.target.value); updateText({ fontFamily: e.target.value }); }} style={inputStyle(isDark)}>
-            {ALL_FONTS.map((font) => <option key={font} value={font}>{font}</option>)}
-          </select>
-          <select value={currentSubfamilyId} onChange={(e) => applySubfamily(e.target.value)} style={inputStyle(isDark)}>
-            {FONT_SUBFAMILIES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
+          <Select
+            value={fontFamily}
+            onValueChange={(val) => {
+              loadGoogleFont(val);
+              updateText({ fontFamily: val });
+              pushRecentFont(val);
+              setRecentFonts(getRecentFonts());
+            }}
+          >
+            <SelectTrigger className="w-full h-8 text-xs bg-background border-input text-foreground">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {recentFonts.length > 0 && (
+                <>
+                  <div style={{ fontSize: 9, fontWeight: 700, color: isDark ? '#6b7f96' : '#9aa0a6', padding: '6px 10px 2px', textTransform: 'uppercase', letterSpacing: 1 }}>
+                    Recent
+                  </div>
+                  {recentFonts.map((font) => (
+                    <SelectItem key={`recent-${font}`} value={font} className="text-xs">
+                      <span style={{ fontFamily: font }}>{font}</span>
+                    </SelectItem>
+                  ))}
+                  <div style={{ height: 1, background: isDark ? '#2f3f55' : '#e5e7eb', margin: '6px 0' }} />
+                </>
+              )}
+              <div style={{ fontSize: 9, fontWeight: 700, color: isDark ? '#6b7f96' : '#9aa0a6', padding: '2px 10px 2px', textTransform: 'uppercase', letterSpacing: 1 }}>
+                All Fonts
+              </div>
+              {ALL_FONTS.map((font) => (
+                <SelectItem key={font} value={font} className="text-xs">
+                  <span style={{ fontFamily: font }}>{font}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={currentSubfamilyId} onValueChange={(val) => applySubfamily(val)}>
+            <SelectTrigger className="w-full h-8 text-xs bg-background border-input text-foreground">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FONT_SUBFAMILIES.map((s) => <SelectItem key={s.id} value={s.id} className="text-xs">{s.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'center' }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 82px', gap: 6 }}>
               <input
@@ -407,19 +431,23 @@ export default function TextFormattingPanel() {
                 }}
                 style={inputStyle(isDark)}
               />
-              <select
+              <Select
                 value={fontSizeControlValue}
-                onChange={(e) => {
-                  const next = parseInt(e.target.value, 10);
+                onValueChange={(val) => {
+                  const next = parseInt(val, 10);
                   if (Number.isFinite(next) && next > 0) {
                     setFontSizeDraft(String(next));
                     updateText({ fontSize: next });
                   }
                 }}
-                style={inputStyle(isDark)}
               >
-                {fontSizeOptionValues.map((size) => <option key={size} value={String(size)}>{size} pt</option>)}
-              </select>
+                <SelectTrigger className="w-full h-8 text-xs bg-background border-input text-foreground">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {fontSizeOptionValues.map((size) => <SelectItem key={size} value={String(size)} className="text-xs">{size} pt</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <div style={{ fontSize: 11, color: isDark ? '#c8c8c8' : '#444' }}>Color</div>
@@ -434,44 +462,98 @@ export default function TextFormattingPanel() {
           <div style={{ display: 'grid', gap: 8 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '22px 1fr', gap: 6, alignItems: 'center', minWidth: 0 }}>
               <span style={{ fontSize: 11, color: isDark ? '#c8c8c8' : '#444' }}>A↕</span>
-              <select
-                value={leadingMode === 'auto' ? 'auto' : String(Math.round(leadingPtValue))}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v === 'auto') {
-                    updateText({ leadingMode: 'auto' });
-                    return;
-                  }
-                  const pt = parseFloat(v);
-                  if (!Number.isFinite(pt) || pt <= 0) return;
-                  const computed = Math.max(0.1, pt / Math.max(1, fontSize));
-                  updateText({ leadingMode: 'manual', leadingPt: pt, lineHeight: computed });
-                }}
-                style={inputStyle(isDark)}
-              >
-                <option value="auto">(Auto)</option>
-                {LEADING_PT_OPTIONS.map((pt) => <option key={pt} value={String(pt)}>{pt} pt</option>)}
-              </select>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px', gap: 6 }}>
+                <input
+                  type="text"
+                  value={leadingMode === 'auto' ? 'Auto' : leadingDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (/^auto$/i.test(raw.trim())) {
+                      setLeadingDraft('');
+                      updateText({ leadingMode: 'auto' });
+                      return;
+                    }
+                    setLeadingDraft(raw);
+                    const pt = parseFloat(raw);
+                    if (!Number.isFinite(pt) || pt <= 0) return;
+                    const computed = Math.max(0.1, pt / Math.max(1, fontSize));
+                    updateText({ leadingMode: 'manual', leadingPt: pt, lineHeight: computed });
+                  }}
+                  onBlur={() => {
+                    if (leadingMode === 'auto') return;
+                    const pt = parseFloat(leadingDraft);
+                    if (!Number.isFinite(pt) || pt <= 0) {
+                      setLeadingDraft(String(Math.round(leadingPtValue)));
+                      return;
+                    }
+                    const computed = Math.max(0.1, pt / Math.max(1, fontSize));
+                    updateText({ leadingMode: 'manual', leadingPt: pt, lineHeight: computed });
+                  }}
+                  style={inputStyle(isDark)}
+                />
+                <Select
+                  value={leadingMode === 'auto' ? 'auto' : String(Math.round(leadingPtValue))}
+                  onValueChange={(v) => {
+                    if (v === 'auto') {
+                      setLeadingDraft('');
+                      updateText({ leadingMode: 'auto' });
+                      return;
+                    }
+                    const pt = parseFloat(v);
+                    if (!Number.isFinite(pt) || pt <= 0) return;
+                    setLeadingDraft(String(pt));
+                    const computed = Math.max(0.1, pt / Math.max(1, fontSize));
+                    updateText({ leadingMode: 'manual', leadingPt: pt, lineHeight: computed });
+                  }}
+                >
+                  <SelectTrigger className="w-full h-8 text-xs bg-background border-input text-foreground">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto" className="text-xs">(Auto)</SelectItem>
+                    {LEADING_PT_OPTIONS.map((pt) => <SelectItem key={pt} value={String(pt)} className="text-xs">{pt} pt</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '22px 1fr', gap: 6, alignItems: 'center', minWidth: 0 }}>
               <span style={{ fontSize: 11, color: isDark ? '#c8c8c8' : '#444' }}>VA↔</span>
-              <input
-                type="number"
-                step="1"
-                value={trackingDraft}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setTrackingDraft(raw);
-                  const next = parseFloat(raw);
-                  if (Number.isFinite(next)) updateText({ letterSpacing: next });
-                }}
-                onBlur={() => {
-                  const next = parseFloat(trackingDraft);
-                  if (Number.isFinite(next)) updateText({ letterSpacing: next });
-                  else setTrackingDraft(String(trackingValue));
-                }}
-                style={inputStyle(isDark)}
-              />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px', gap: 6 }}>
+                <input
+                  type="text"
+                  value={trackingDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setTrackingDraft(raw);
+                    const next = parseFloat(raw);
+                    if (Number.isFinite(next)) updateText({ letterSpacing: next });
+                  }}
+                  onBlur={() => {
+                    const next = parseFloat(trackingDraft);
+                    if (Number.isFinite(next)) updateText({ letterSpacing: next });
+                    else setTrackingDraft(String(trackingValue));
+                  }}
+                  style={inputStyle(isDark)}
+                />
+                <Select
+                  value={TRACKING_OPTIONS.includes(Number(trackingValue)) ? String(trackingValue) : ''}
+                  onValueChange={(val) => {
+                    const next = parseFloat(val);
+                    if (!Number.isFinite(next)) return;
+                    setTrackingDraft(String(next));
+                    updateText({ letterSpacing: next });
+                  }}
+                >
+                  <SelectTrigger className="w-full h-8 text-xs bg-background border-input text-foreground">
+                    <SelectValue placeholder="Preset" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TRACKING_OPTIONS.map((v) => (
+                      <SelectItem key={v} value={String(v)} className="text-xs">{v}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -483,18 +565,153 @@ export default function TextFormattingPanel() {
             <IconBtn title="Small Caps" active={(selectedNode.textCase || 'normal') === 'small-caps'} onClick={() => updateText({ textCase: (selectedNode.textCase || 'normal') === 'small-caps' ? 'normal' : 'small-caps' })} isDark={isDark}>Tt</IconBtn>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <select value={selectedNode.scriptMode || 'normal'} onChange={(e) => updateText({ scriptMode: e.target.value })} style={inputStyle(isDark)}>
-              <option value="normal">Normal script</option>
-              <option value="superscript">Superscript</option>
-              <option value="subscript">Subscript</option>
-            </select>
-            <select value={selectedNode.antiAlias || 'sharp'} onChange={(e) => updateText({ antiAlias: e.target.value })} style={inputStyle(isDark)}>
-              <option value="sharp">Sharp</option>
-              <option value="smooth">Smooth</option>
-              <option value="strong">Strong</option>
-              <option value="crisp">Crisp</option>
-              <option value="none">None</option>
-            </select>
+            <Select value={selectedNode.scriptMode || 'normal'} onValueChange={(val) => updateText({ scriptMode: val })}>
+              <SelectTrigger className="w-full h-8 text-xs bg-background border-input text-foreground">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="normal" className="text-xs">Normal script</SelectItem>
+                <SelectItem value="superscript" className="text-xs">Superscript</SelectItem>
+                <SelectItem value="subscript" className="text-xs">Subscript</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={selectedNode.antiAlias || 'sharp'} onValueChange={(val) => updateText({ antiAlias: val })}>
+              <SelectTrigger className="w-full h-8 text-xs bg-background border-input text-foreground">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="sharp" className="text-xs">Sharp</SelectItem>
+                <SelectItem value="smooth" className="text-xs">Smooth</SelectItem>
+                <SelectItem value="strong" className="text-xs">Strong</SelectItem>
+                <SelectItem value="crisp" className="text-xs">Crisp</SelectItem>
+                <SelectItem value="none" className="text-xs">None</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <input
+              type="number"
+              title="Kerning"
+              value={selectedNode.kerning || 0}
+              onChange={(e) => updateText({ kerning: parseFloat(e.target.value) || 0 })}
+              placeholder="Kerning"
+              style={inputStyle(isDark)}
+            />
+            <input
+              type="number"
+              title="Baseline shift"
+              value={selectedNode.baselineShift || 0}
+              onChange={(e) => updateText({ baselineShift: parseFloat(e.target.value) || 0 })}
+              placeholder="Baseline"
+              style={inputStyle(isDark)}
+            />
+            <input
+              type="number"
+              title="Horizontal scale %"
+              value={selectedNode.horizontalScale || 100}
+              onChange={(e) => updateText({ horizontalScale: parseFloat(e.target.value) || 100 })}
+              placeholder="H Scale %"
+              style={inputStyle(isDark)}
+            />
+            <input
+              type="number"
+              title="Vertical scale %"
+              value={selectedNode.verticalScale || 100}
+              onChange={(e) => updateText({ verticalScale: parseFloat(e.target.value) || 100 })}
+              placeholder="V Scale %"
+              style={inputStyle(isDark)}
+            />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Character Effects" open={openSections.typeEffects} onToggle={() => toggleSection('typeEffects')} isDark={isDark}>
+        <div style={{ display: 'grid', gap: 10 }}>
+          {/* Stroke */}
+          <div style={{ display: 'grid', gap: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 11, color: isDark ? '#c8c8c8' : '#444' }}>Stroke</span>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="color"
+                  value={selectedNode.stroke || '#000000'}
+                  onChange={(e) => updateText({ stroke: e.target.value })}
+                  style={{ width: 32, height: 20, padding: 0, border: 'none', background: 'none' }}
+                />
+                <input
+                  type="number"
+                  min="0"
+                  max="20"
+                  value={selectedNode.strokeWidth || 0}
+                  onChange={(e) => updateText({ strokeWidth: parseFloat(e.target.value) || 0 })}
+                  style={{ ...inputStyle(isDark), width: 44 }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Shadow */}
+          <div style={{ display: 'grid', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+               <input 
+                 type="checkbox" 
+                 checked={!!selectedNode.shadowEnabled} 
+                 onChange={(e) => updateText({ shadowEnabled: e.target.checked })} 
+               />
+               <span style={{ fontSize: 11, color: isDark ? '#c8c8c8' : '#444' }}>Shadow</span>
+            </div>
+            {selectedNode.shadowEnabled && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingLeft: 18 }}>
+                <div style={{ display: 'grid', gap: 4 }}>
+                  <span style={{ fontSize: 9, opacity: 0.6 }}>Blur</span>
+                  <input
+                    type="number"
+                    value={selectedNode.shadowBlur || 0}
+                    onChange={(e) => updateText({ shadowBlur: parseFloat(e.target.value) || 0 })}
+                    style={inputStyle(isDark)}
+                  />
+                </div>
+                <div style={{ display: 'grid', gap: 4 }}>
+                  <span style={{ fontSize: 9, opacity: 0.6 }}>Opacity</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="1"
+                    value={selectedNode.shadowOpacity || 0.5}
+                    onChange={(e) => updateText({ shadowOpacity: parseFloat(e.target.value) || 0 })}
+                    style={inputStyle(isDark)}
+                  />
+                </div>
+                <div style={{ display: 'grid', gap: 4 }}>
+                  <span style={{ fontSize: 9, opacity: 0.6 }}>Offset X</span>
+                  <input
+                    type="number"
+                    value={selectedNode.shadowOffsetX || 0}
+                    onChange={(e) => updateText({ shadowOffsetX: parseFloat(e.target.value) || 0 })}
+                    style={inputStyle(isDark)}
+                  />
+                </div>
+                <div style={{ display: 'grid', gap: 4 }}>
+                  <span style={{ fontSize: 9, opacity: 0.6 }}>Offset Y</span>
+                  <input
+                    type="number"
+                    value={selectedNode.shadowOffsetY || 0}
+                    onChange={(e) => updateText({ shadowOffsetY: parseFloat(e.target.value) || 0 })}
+                    style={inputStyle(isDark)}
+                  />
+                </div>
+                <div style={{ display: 'grid', gap: 4, gridColumn: 'span 2' }}>
+                   <span style={{ fontSize: 9, opacity: 0.6 }}>Color</span>
+                   <input
+                     type="color"
+                     value={selectedNode.shadowColor || '#000000'}
+                     onChange={(e) => updateText({ shadowColor: e.target.value })}
+                     style={{ width: '100%', height: 20, padding: 0, border: 'none', background: 'none' }}
+                   />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </Section>
@@ -513,6 +730,61 @@ export default function TextFormattingPanel() {
             <input type="checkbox" checked={!!selectedNode.commitWithEnter} onChange={(e) => updateText({ commitWithEnter: e.target.checked })} />
             Commit on Enter
           </label>
+        </div>
+      </Section>
+
+      <Section title="Text Warp / On Path" open={openSections.warp} onToggle={() => toggleSection('warp')} isDark={isDark}>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div style={{ fontSize: 10, color: isDark ? '#8aa3c0' : '#5a7090' }}>
+            Bend text along a curve. Select a preset or use a custom SVG path.
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+            {[
+              { id: '',        label: 'None',   icon: 'ri-text' },
+              { id: 'arc',     label: 'Arc',    icon: 'ri-arc-hover-line' },
+              { id: 'wave',    label: 'Wave',   icon: 'ri-rhythm-line' },
+              { id: 'flag',    label: 'Flag',   icon: 'ri-flag-2-line' },
+              { id: 'valley',  label: 'Valley', icon: 'ri-bar-chart-line' },
+              { id: 'circle',  label: 'Circle', icon: 'ri-record-circle-line' },
+            ].map((w) => {
+              const active = (selectedNode.textWarp || '') === w.id && (!!w.id === !!selectedNode.onPath);
+              return (
+                <button
+                  key={w.id || 'none'}
+                  onClick={() => {
+                    if (!w.id) {
+                      updateText({ textWarp: null, onPath: false, textPath: null });
+                    } else {
+                      updateText({ textWarp: w.id, onPath: true, textPath: null });
+                    }
+                  }}
+                  style={{
+                    ...inputStyle(isDark),
+                    cursor: 'pointer',
+                    padding: '8px 4px',
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3,
+                    background: active ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f4f4f4'),
+                    color: active ? '#fff' : (isDark ? '#e8eaed' : '#111'),
+                  }}
+                >
+                  <i className={w.icon} style={{ fontSize: 14 }} />
+                  <span style={{ fontSize: 10 }}>{w.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div>
+            <label style={{ fontSize: 11, color: isDark ? '#8aa3c0' : '#5a7090', display: 'block', marginBottom: 3 }}>
+              Custom SVG path (optional — overrides preset)
+            </label>
+            <input
+              type="text"
+              placeholder="M 0,100 Q 200,0 400,100"
+              value={selectedNode.textPath || ''}
+              onChange={(e) => updateText({ textPath: e.target.value || null, onPath: !!e.target.value || !!selectedNode.textWarp })}
+              style={{ ...inputStyle(isDark), fontFamily: 'monospace', fontSize: 10 }}
+            />
+          </div>
         </div>
       </Section>
 
@@ -548,12 +820,17 @@ export default function TextFormattingPanel() {
             Enable Dynamic Text
           </label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <select value={selectedNode.dynamicShapeMode || 'block'} onChange={(e) => updateText({ dynamicShapeMode: e.target.value })} style={inputStyle(isDark)}>
-              <option value="block">Block</option>
-              <option value="circle">Circle</option>
-              <option value="arch">Arch</option>
-              <option value="bow">Bow</option>
-            </select>
+            <Select value={selectedNode.dynamicShapeMode || 'block'} onValueChange={(val) => updateText({ dynamicShapeMode: val })}>
+              <SelectTrigger className="w-full h-8 text-xs bg-background border-input text-foreground">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="block" className="text-xs">Block</SelectItem>
+                <SelectItem value="circle" className="text-xs">Circle</SelectItem>
+                <SelectItem value="arch" className="text-xs">Arch</SelectItem>
+                <SelectItem value="bow" className="text-xs">Bow</SelectItem>
+              </SelectContent>
+            </Select>
             <input type="number" value={selectedNode.dynamicWordSpacing || 0} onChange={(e) => updateText({ dynamicWordSpacing: parseFloat(e.target.value) || 0 })} placeholder="Word Spacing" style={inputStyle(isDark)} />
             <input type="number" value={selectedNode.dynamicLineSpacing || 0} onChange={(e) => updateText({ dynamicLineSpacing: parseFloat(e.target.value) || 0 })} placeholder="Line Spacing" style={inputStyle(isDark)} />
             <input type="number" value={selectedNode.dynamicMinFontSize || 8} onChange={(e) => updateText({ dynamicMinFontSize: parseInt(e.target.value, 10) || 8 })} placeholder="Min Size" style={inputStyle(isDark)} />
@@ -564,7 +841,23 @@ export default function TextFormattingPanel() {
         </div>
       </Section>
 
+      <Section title="Text Actions (Pro)" open={openSections.actions} onToggle={() => toggleSection('actions')} isDark={isDark}>
+        <div style={{ margin: '-4px -12px -12px' }}>
+          {/* TextActionsPanel reads stage via window.__lumixaiStage at call time (in event handlers) */}
+          <TextActionsPanel />
+        </div>
+      </Section>
+
+
+      <Section title="Text Styles (Presets)" open={openSections.styles} onToggle={() => toggleSection('styles')} isDark={isDark}>
+        <div style={{ margin: '-4px -12px -12px' }}>
+          <TextStylesPanel />
+        </div>
+      </Section>
+
+
       <Section title="Bullets and Numbering" open={openSections.bullets} onToggle={() => toggleSection('bullets')} isDark={isDark}>
+
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={applyBullets} style={{ ...inputStyle(isDark), cursor: 'pointer', background: listType === 'bulleted' ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f4f4f4'), color: listType === 'bulleted' ? '#fff' : (isDark ? '#e8eaed' : '#111') }}>• List</button>
           <button onClick={applyNumbering} style={{ ...inputStyle(isDark), cursor: 'pointer', background: listType === 'numbered' ? '#3b82f6' : (isDark ? '#3a3a3a' : '#f4f4f4'), color: listType === 'numbered' ? '#fff' : (isDark ? '#e8eaed' : '#111') }}>1. List</button>

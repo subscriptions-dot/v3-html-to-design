@@ -1,0 +1,131 @@
+[2026-04-23 23:04:48]
+ERROR: Unknown Error
+AGENT: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+STACK:
+
+    at CanvasStage (http://localhost:5173/src/components/CanvasStage.jsx:74:39)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at ResizableLayout (http://localhost:5173/src/components/ResizableLayout.jsx:4:43)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at App (http://localhost:5173/src/App.jsx:40:20)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+--------------------------------------------------
+[2026-04-23 23:04:48]
+ERROR: Unknown Error
+AGENT: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+STACK:
+
+    at CanvasStage (http://localhost:5173/src/components/CanvasStage.jsx:74:39)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at ResizableLayout (http://localhost:5173/src/components/ResizableLayout.jsx:4:43)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at App (http://localhost:5173/src/App.jsx:40:20)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+--------------------------------------------------
+[2026-04-24 10:35:40]
+ERROR: Unknown Error
+AGENT: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Codex/26.417.41555 Chrome/146.0.7680.179 Electron/41.2.0 Safari/537.36
+STACK:
+
+    at TooltipProvider (http://127.0.0.1:5173/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=2d27d2df:150:5)
+    at div (<anonymous>)
+    at LayerPanel (http://127.0.0.1:5173/src/components/LayerPanel.jsx:98:38)
+    at ErrorBoundary (http://127.0.0.1:5173/src/components/ErrorBoundary.jsx:5:5)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at ResizableLayout (http://127.0.0.1:5173/src/components/ResizableLayout.jsx:4:43)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at App (http://127.0.0.1:5173/src/App.jsx:40:20)
+    at ErrorBoundary (http://127.0.0.1:5173/src/components/ErrorBoundary.jsx:5:5)
+--------------------------------------------------
+[2026-04-24 11:19:07]
+ERROR: Unknown Error
+AGENT: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+STACK:
+
+    at FloatingTextToolbar (http://localhost:5173/src/components/FloatingTextToolbar.jsx?t=1777009737091:86:47)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at CanvasStage (http://localhost:5173/src/components/CanvasStage.jsx?t=1777009445139:84:39)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at ResizableLayout (http://localhost:5173/src/components/ResizableLayout.jsx:4:43)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at App (http://localhost:5173/src/App.jsx?t=1777009116192:40:20)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+--------------------------------------------------
+[2026-04-24 11:57:16]
+ERROR: Unknown Error
+AGENT: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+STACK:
+
+    at CanvasStage (http://localhost:5173/src/components/CanvasStage.jsx?t=1777012036233:84:39)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at ResizableLayout (http://localhost:5173/src/components/ResizableLayout.jsx:4:43)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at App (http://localhost:5173/src/App.jsx?t=1777012017563:40:20)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+--------------------------------------------------
+[2026-04-24 11:57:16]
+ERROR: Unknown Error
+AGENT: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Codex/26.417.41555 Chrome/146.0.7680.179 Electron/41.2.0 Safari/537.36
+STACK:
+
+    at CanvasStage (http://127.0.0.1:5173/src/components/CanvasStage.jsx?t=1777012036233:84:39)
+    at ErrorBoundary (http://127.0.0.1:5173/src/components/ErrorBoundary.jsx:5:5)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at ResizableLayout (http://127.0.0.1:5173/src/components/ResizableLayout.jsx:4:43)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at div (<anonymous>)
+    at App (http://127.0.0.1:5173/src/App.jsx?t=1777012017563:40:20)
+    at ErrorBoundary (http://127.0.0.1:5173/src/components/ErrorBoundary.jsx:5:5)
+--------------------------------------------------
+[2026-04-24 13:45:20]
+ERROR: Unknown Error
+AGENT: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+STACK:
+
+    at App (http://localhost:5173/src/App.jsx?t=1777018519840:40:20)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+--------------------------------------------------
+[2026-04-24 13:45:20]
+ERROR: Unknown Error
+AGENT: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+STACK:
+
+    at App (http://localhost:5173/src/App.jsx?t=1777018519840:40:20)
+    at ErrorBoundary (http://localhost:5173/src/components/ErrorBoundary.jsx:5:5)
+--------------------------------------------------
+[2026-04-24 13:45:20]
+ERROR: Unknown Error
+AGENT: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Codex/26.417.41555 Chrome/146.0.7680.179 Electron/41.2.0 Safari/537.36
+STACK:
+
+    at App (http://127.0.0.1:5173/src/App.jsx?t=1777018519840:40:20)
+    at ErrorBoundary (http://127.0.0.1:5173/src/components/ErrorBoundary.jsx:5:5)
+--------------------------------------------------

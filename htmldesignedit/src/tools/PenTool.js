@@ -31,7 +31,26 @@ export class PenTool {
     // Settings
     this.strokeColor = '#000000';
     this.strokeWidth = 2;
-    this.fill = 'transparent';
+    this.fill = 'rgba(0, 0, 0, 0.05)'; // Semi-transparent default for closed paths
+    this.hitSettings = {
+      closeDistance: 12,
+      insertDistance: 10,
+      anchorHitRadius: 8,
+    };
+  }
+
+  setHitSettings(settings = {}) {
+    const next = { ...this.hitSettings };
+    if (Number.isFinite(settings.closeDistance)) {
+      next.closeDistance = Math.max(2, settings.closeDistance);
+    }
+    if (Number.isFinite(settings.insertDistance)) {
+      next.insertDistance = Math.max(2, settings.insertDistance);
+    }
+    if (Number.isFinite(settings.anchorHitRadius)) {
+      next.anchorHitRadius = Math.max(2, settings.anchorHitRadius);
+    }
+    this.hitSettings = next;
   }
 
   /**
@@ -257,12 +276,14 @@ export class PenTool {
    */
   handleMouseDown(x, y, isShiftKey = false, isAltKey = false) {
     this.handlePairingBroken = isAltKey;
+    const closeDistanceThreshold = this.hitSettings.closeDistance;
+    const insertDistanceThreshold = this.hitSettings.insertDistance;
     
     // PRIORITY 1: Check if clicking near the first point to close path (must happen BEFORE hit test)
-    if (this.points.length >= 3 && this.isDrawing) {
+    if (this.points.length >= 2 && this.isDrawing) {
       const first = this.points[0];
       const dist = Math.sqrt((x - first.x) ** 2 + (y - first.y) ** 2);
-      if (dist < 10) {
+      if (dist < closeDistanceThreshold) {
         this.closePath();
         return { action: 'close', path: this.getPathData() };
       }
@@ -280,7 +301,7 @@ export class PenTool {
     // Check if clicking on path to add anchor point
     if (this.points.length >= 2 && !this.isDrawing) {
       const closest = this.findClosestPointOnPath(x, y);
-      if (closest && closest.distance < 10) {
+      if (closest && closest.distance < insertDistanceThreshold) {
         const newPoint = this.insertAnchorPoint(closest.segmentIndex, closest.t, closest.x, closest.y);
         if (newPoint) {
           this.selectedPointIndex = closest.segmentIndex + 1;
@@ -317,14 +338,15 @@ export class PenTool {
    * Hit test anchor points and handles
    * @returns {{ pointIndex: number, handleType: 'point' | 'in' | 'out' | null } | null}
    */
-  hitTestAnchorPoints(x, y, threshold = 8) {
+  hitTestAnchorPoints(x, y, threshold = null) {
+    const hitRadius = Number.isFinite(threshold) ? threshold : this.hitSettings.anchorHitRadius;
     for (let i = 0; i < this.points.length; i++) {
       const point = this.points[i];
       
       // Check handleIn
       if (point.handleIn) {
         const dist = Math.sqrt((x - point.handleIn.x) ** 2 + (y - point.handleIn.y) ** 2);
-        if (dist < threshold) {
+        if (dist < hitRadius) {
           return { pointIndex: i, handleType: 'in' };
         }
       }
@@ -332,14 +354,14 @@ export class PenTool {
       // Check handleOut
       if (point.handleOut) {
         const dist = Math.sqrt((x - point.handleOut.x) ** 2 + (y - point.handleOut.y) ** 2);
-        if (dist < threshold) {
+        if (dist < hitRadius) {
           return { pointIndex: i, handleType: 'out' };
         }
       }
       
       // Check anchor point
       const dist = Math.sqrt((x - point.x) ** 2 + (y - point.y) ** 2);
-      if (dist < threshold) {
+      if (dist < hitRadius) {
         return { pointIndex: i, handleType: 'point' };
       }
     }
@@ -508,7 +530,7 @@ export class PenTool {
    * Close the path
    */
   closePath() {
-    if (this.points.length >= 3) {
+    if (this.points.length >= 2) {
       this.isClosed = true;
       this.isDrawing = false;
     }
@@ -582,29 +604,34 @@ export class PenTool {
    * Convert points to SVG path data
    */
   getPathData() {
-    if (this.points.length === 0) return '';
-    
-    let d = `M ${this.points[0].x} ${this.points[0].y}`;
-    
-    for (let i = 1; i < this.points.length; i++) {
-      const prev = this.points[i - 1];
-      const curr = this.points[i];
-      
+    return this.getPathDataFromPoints(this.points, this.isClosed);
+  }
+
+  /**
+   * Build SVG path data from any point list.
+   */
+  getPathDataFromPoints(points, isClosed = false) {
+    if (!Array.isArray(points) || points.length === 0) return '';
+
+    let d = `M ${points[0].x} ${points[0].y}`;
+
+    for (let i = 1; i < points.length; i++) {
+      const prev = points[i - 1];
+      const curr = points[i];
+
       if (prev.handleOut || curr.handleIn) {
-        // Bezier curve
         const h1 = prev.handleOut || { x: prev.x, y: prev.y };
         const h2 = curr.handleIn || { x: curr.x, y: curr.y };
         d += ` C ${h1.x} ${h1.y}, ${h2.x} ${h2.y}, ${curr.x} ${curr.y}`;
       } else {
-        // Straight line
         d += ` L ${curr.x} ${curr.y}`;
       }
     }
-    
-    if (this.isClosed) {
-      const first = this.points[0];
-      const last = this.points[this.points.length - 1];
-      
+
+    if (isClosed) {
+      const first = points[0];
+      const last = points[points.length - 1];
+
       if (last.handleOut || first.handleIn) {
         const h1 = last.handleOut || { x: last.x, y: last.y };
         const h2 = first.handleIn || { x: first.x, y: first.y };
@@ -612,7 +639,7 @@ export class PenTool {
       }
       d += ' Z';
     }
-    
+
     return d;
   }
 
@@ -640,22 +667,16 @@ export class PenTool {
       minY = Math.min(minY, p.y);
       maxX = Math.max(maxX, p.x);
       maxY = Math.max(maxY, p.y);
-      
-      // Include handles in bounds
-      if (p.handleIn) {
-        minX = Math.min(minX, p.handleIn.x);
-        minY = Math.min(minY, p.handleIn.y);
-        maxX = Math.max(maxX, p.handleIn.x);
-        maxY = Math.max(maxY, p.handleIn.y);
-      }
-      if (p.handleOut) {
-        minX = Math.min(minX, p.handleOut.x);
-        minY = Math.min(minY, p.handleOut.y);
-        maxX = Math.max(maxX, p.handleOut.x);
-        maxY = Math.max(maxY, p.handleOut.y);
-      }
     }
     
+    const normalizedPoints = this.points.map(p => ({
+      ...p,
+      x: p.x - minX,
+      y: p.y - minY,
+      handleIn: p.handleIn ? { x: p.handleIn.x - minX, y: p.handleIn.y - minY } : null,
+      handleOut: p.handleOut ? { x: p.handleOut.x - minX, y: p.handleOut.y - minY } : null
+    }));
+
     return {
       id: nanoid(),
       type: 'path',
@@ -664,14 +685,8 @@ export class PenTool {
       y: minY + offsetY,
       w: maxX - minX,
       h: maxY - minY,
-      pathData: this.getPathData(),
-      points: this.points.map(p => ({
-        ...p,
-        x: p.x - minX,
-        y: p.y - minY,
-        handleIn: p.handleIn ? { x: p.handleIn.x - minX, y: p.handleIn.y - minY } : null,
-        handleOut: p.handleOut ? { x: p.handleOut.x - minX, y: p.handleOut.y - minY } : null
-      })),
+      pathData: this.getPathDataFromPoints(normalizedPoints, this.isClosed),
+      points: normalizedPoints,
       stroke: this.strokeColor,
       strokeWidth: this.strokeWidth,
       fill: this.isClosed ? this.fill : 'transparent',

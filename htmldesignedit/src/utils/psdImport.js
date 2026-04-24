@@ -60,7 +60,7 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
     };
 
     const mapBlendMode = (mode) => {
-        if (!mode) return 'normal';
+        if (!mode) return 'source-over';
         const map = {
             'pass through': 'normal',
             'normal': 'source-over',
@@ -137,7 +137,7 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                 opacity: layer.opacity != null ? layer.opacity : 1,
                 rotation: 0,
                 visible: !layer.hidden,
-                globalCompositeOperation: mapBlendMode(layer.blendMode),
+                blendMode: mapBlendMode(layer.blendMode),
                 locked: false,
                 zIndex: globalZIndex++,
                 clippingMask: layer.clipping,
@@ -150,7 +150,8 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
             
             nodes.push(groupNode);
             
-            // Process children with this group as parent
+            // ag-psd child order is already draw-order compatible for our renderer (bottom -> top).
+            // Keep order as-is so background stays at the back.
             layer.children.forEach(child => traverse(child, groupId, globalX, globalY));
             return;
         }
@@ -175,15 +176,6 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                     const rawFontSize = textData.style.fontSize || fontSize;
                     fontSize = rawFontSize;
                     
-                    // Enhanced debug logging
-                    console.log('🔍 PSD Text Debug:', {
-                        layerName: layer.name,
-                        rawFontSize: rawFontSize,
-                        usedFontSize: fontSize,
-                        expectedIfPoints: Math.round(rawFontSize / 2.97), // What we'd get if dividing
-                        textPreview: textContent.substring(0, 30)
-                    });
-                    
                     fontFamily = textData.style.font?.name || textData.style.fontName || fontFamily;
                     if (textData.style.fillColor) {
                         fillColor = rgbToHex(textData.style.fillColor);
@@ -197,11 +189,10 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                     text: textContent,
                     x: parentId ? relX : offsetX + globalX,
                     y: parentId ? relY : offsetY + globalY,
-                    // Set width to allow text to flow, height based on PSD bounds
-                    width: Math.max(layer.right - layer.left, 200),  // Minimum 200px width
-                    height: layer.bottom - layer.top || 50,
-                    w: Math.max(layer.right - layer.left, 200),
-                    h: layer.bottom - layer.top || 50,
+                    width: Math.max(10, (layer.right || 0) - (layer.left || 0)),
+                    height: Math.max(10, (layer.bottom || 0) - (layer.top || 0)),
+                    w: Math.max(10, (layer.right || 0) - (layer.left || 0)),
+                    h: Math.max(10, (layer.bottom || 0) - (layer.top || 0)),
                     fontSize: fontSize,
                     fill: fillColor,
                     fontFamily: fontFamily,
@@ -213,7 +204,7 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                     visible: !layer.hidden,
                     draggable: true,
                     zIndex: globalZIndex++,
-                    globalCompositeOperation: mapBlendMode(layer.blendMode),
+                    blendMode: mapBlendMode(layer.blendMode),
                     clippingMask: layer.clipping,
                     ...extractEffects(layer)
                 };
@@ -262,7 +253,7 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
                 rotation: 0,
                 visible: !layer.hidden,
                 zIndex: globalZIndex++,
-                globalCompositeOperation: mapBlendMode(layer.blendMode),
+                blendMode: mapBlendMode(layer.blendMode),
                 clippingMask: layer.clipping,
                 ...extractEffects(layer)
             };
@@ -273,9 +264,7 @@ export async function parsePsdToNodes(file, { x = 0, y = 0 } = {}) {
     };
     
     if (psd.children && psd.children.length > 0) {
-        // PSD layers are top-to-bottom. We need to render them bottom-to-top (Painter's Algorithm).
-        // So we iterate in reverse: Bottom Layer (Background) -> Top Layer (Content).
-        // This ensures the Background is pushed first (Back) and Content is pushed last (Front).
+        // Keep source order; reversing here pushes background above foreground on many PSDs.
         psd.children.forEach(child => traverse(child, null, 0, 0));
     } else if (psd.canvas) {
          // Single layer or flat file

@@ -6,6 +6,8 @@ export default function Ruler({
     scale = 1, 
     offset = 0, 
     start = 0, // Ruler start value (e.g. -500)
+    origin = 0,
+    unit = 'px',
     length = 2000, 
     onDragGuide // Callback when dragging from ruler starts
 }) {
@@ -37,6 +39,19 @@ export default function Ruler({
         ctx.strokeStyle = '#888';
         ctx.lineWidth = 1;
         ctx.font = '10px sans-serif';
+
+        const unitFactor = {
+          px: 1,
+          pt: 0.75,
+          mm: 3.7795275591,
+          cm: 37.795275591,
+          in: 96,
+        }[unit] || 1;
+        const formatLabel = (pxVal) => {
+          const val = (pxVal - origin) / unitFactor;
+          const rounded = Math.abs(val) >= 100 ? Math.round(val) : Math.round(val * 10) / 10;
+          return `${rounded}`;
+        };
         
         // Draw Ticks
         // We want ticks based on logical units (pixels in methods)
@@ -67,7 +82,7 @@ export default function Ruler({
             if (orientation === 'h') {
                 ctx.moveTo(pos, 0);
                 ctx.lineTo(pos, THICKNESS);
-                ctx.fillText(Math.round(val), pos + 2, 10);
+                ctx.fillText(formatLabel(val), pos + 2, 10);
             } else {
                 ctx.moveTo(0, pos);
                 ctx.lineTo(THICKNESS, pos);
@@ -75,7 +90,7 @@ export default function Ruler({
                 ctx.save();
                 ctx.translate(2, pos + 10);
                 ctx.rotate(-Math.PI / 2);
-                ctx.fillText(Math.round(val), 0, 0);
+                ctx.fillText(formatLabel(val), 0, 0);
                 ctx.restore();
             }
             
@@ -92,7 +107,7 @@ export default function Ruler({
         }
         ctx.stroke();
 
-    }, [orientation, scale, offset, start, length]);
+    }, [orientation, scale, offset, start, origin, unit, length]);
 
     const handleMouseDown = (e) => {
         // Drag new guide

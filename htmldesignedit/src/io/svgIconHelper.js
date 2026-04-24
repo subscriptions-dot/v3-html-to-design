@@ -1,3 +1,4 @@
+import { logger } from "../utils/logger";
 /**
  * Convert SVG data URL to PNG data URL
  * (For better Illustrator compatibility)
@@ -16,7 +17,7 @@ async function svgDataUrlToPng(svgDataUrl, width, height) {
       resolve(canvas.toDataURL('image/png'));
     };
     img.onerror = () => {
-      console.warn('Failed to convert SVG to PNG, using original');
+      logger.warn('Failed to convert SVG to PNG, using original');
       resolve(svgDataUrl);
     };
     img.src = svgDataUrl;
@@ -48,9 +49,9 @@ async function nodeToSVGElementAsync(node, nodes) {
     if (node.src.startsWith('data:image/svg+xml')) {
       try {
         finalSrc = await svgDataUrlToPng(node.src, node.w, node.h);
-        console.log(`  ✓ Converted icon to PNG: ${node.name}`);
+        logger.info(`  ✓ Converted icon to PNG: ${node.name}`);
       } catch (err) {
-        console.warn(`  ⚠️ Icon conversion failed: ${node.name}`);
+        logger.warn(`  ⚠️ Icon conversion failed: ${node.name}`);
       }
     }
     

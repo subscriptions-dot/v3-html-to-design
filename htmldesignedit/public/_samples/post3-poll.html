@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poll Engagement Post</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/remixicon/4.6.0/remixicon.min.css" rel="stylesheet">
+    <style>
+        @font-face {
+            font-family: 'MiSans-Bold';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/MiSans-Bold.ttf') format('truetype');
+        }
+        @font-face {
+            font-family: 'MiSans-Regular';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/MiSans-Regular.ttf') format('truetype');
+        }
+        @font-face {
+            font-family: 'Alibaba-PuHuiTi-Bold';
+            src: url('https://assets-persist.lovart.ai/agent-static-assets/Alibaba-PuHuiTi-Bold.otf') format('opentype');
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 1080px;
+            background-color: #f5f5f5;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .container {
+            width: 1080px;
+            height: 1350px;
+            background-color: #ffffff;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 120px 100px;
+        }
+
+        /* Grid Background */
+        .grid-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(#f0f0f0 2px, transparent 2px),
+                linear-gradient(90deg, #f0f0f0 2px, transparent 2px);
+            background-size: 60px 60px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Corner Brackets */
+        .corner {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border-color: #333;
+            border-style: solid;
+            border-width: 0;
+            z-index: 10;
+        }
+        .top-left {
+            top: 60px;
+            left: 60px;
+            border-top-width: 4px;
+            border-left-width: 4px;
+        }
+        .top-right {
+            top: 60px;
+            right: 60px;
+            border-top-width: 4px;
+            border-right-width: 4px;
+        }
+        .bottom-left {
+            bottom: 60px;
+            left: 60px;
+            border-bottom-width: 4px;
+            border-left-width: 4px;
+        }
+        .bottom-right {
+            bottom: 60px;
+            right: 60px;
+            border-bottom-width: 4px;
+            border-right-width: 4px;
+        }
+
+        /* Content Wrapper */
+        .content-wrapper {
+            position: relative;
+            z-index: 1;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 60px;
+        }
+        .header h1 {
+            font-family: 'Alibaba-PuHuiTi-Bold', sans-serif;
+            font-size: 82px;
+            line-height: 1.2;
+            color: #000;
+            letter-spacing: -2px;
+            text-transform: uppercase;
+        }
+
+        /* Options List */
+        .options-list {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 40px;
+            padding: 0 80px;
+        }
+
+        .option-item {
+            display: flex;
+            align-items: center;
+            padding: 35px 50px;
+            border: 3px solid #e0e0e0;
+            border-radius: 16px;
+            background-color: #fff;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        
+        .option-item.highlight {
+            border-color: #FF2E2E;
+            background-color: #fffafa;
+            box-shadow: 0 10px 30px rgba(255, 46, 46, 0.08);
+        }
+
+        .icon-box {
+            width: 70px;
+            height: 70px;
+            background-color: #f5f5f5;
+            border-radius: 12px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-right: 40px;
+            font-size: 36px;
+            color: #333;
+        }
+
+        .option-item.highlight .icon-box {
+            background-color: #FF2E2E;
+            color: #fff;
+        }
+
+        .option-text {
+            font-family: 'MiSans-Bold', sans-serif;
+            font-size: 48px;
+            color: #333;
+            letter-spacing: -1px;
+            flex-grow: 1;
+        }
+
+        .option-item.highlight .option-text {
+            color: #000;
+        }
+
+        .check-mark {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #e0e0e0;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .option-item.highlight .check-mark {
+            border-color: #FF2E2E;
+            background-color: #FF2E2E;
+        }
+
+        .option-item.highlight .check-mark::after {
+            content: "\EB7B"; /* ri-check-line */
+            font-family: 'remixicon';
+            color: #fff;
+            font-size: 24px;
+        }
+
+        /* Footer */
+        .footer {
+            text-align: center;
+            margin-top: 60px;
+            padding-top: 40px;
+            border-top: 2px solid #000;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .footer-text {
+            font-family: 'MiSans-Regular', sans-serif;
+            font-size: 28px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .hashtag {
+            font-family: 'MiSans-Bold', sans-serif;
+            font-size: 28px;
+            color: #000;
+            letter-spacing: 1px;
+        }
+        
+        /* Decorative Elements */
+        .accent-dot {
+            width: 12px;
+            height: 12px;
+            background-color: #FF2E2E;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 10px;
+        }
+        
+        .question-mark {
+            color: #FF2E2E;
+        }
+
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Grid Background -->
+        <div class="grid-bg"></div>
+
+        <!-- Corner Brackets -->
+        <div class="corner top-left"></div>
+        <div class="corner top-right"></div>
+        <div class="corner bottom-left"></div>
+        <div class="corner bottom-right"></div>
+
+        <div class="content-wrapper">
+            <!-- Header -->
+            <div class="header">
+                <h1>What matters more<br>in leadership<span class="question-mark">?</span></h1>
+            </div>
+
+            <!-- Options -->
+            <div class="options-list">
+                <div class="option-item">
+                    <div class="icon-box">
+                        <i class="ri-vip-crown-line"></i>
+                    </div>
+                    <div class="option-text">Authority</div>
+                    <div class="check-mark"></div>
+                </div>
+
+                <div class="option-item">
+                    <div class="icon-box">
+                        <i class="ri-chess-line"></i>
+                    </div>
+                    <div class="option-text">Strategy</div>
+                    <div class="check-mark"></div>
+                </div>
+
+                <div class="option-item">
+                    <div class="icon-box">
+                        <i class="ri-group-line"></i>
+                    </div>
+                    <div class="option-text">Influence</div>
+                    <div class="check-mark"></div>
+                </div>
+
+                <div class="option-item highlight">
+                    <div class="icon-box">
+                        <i class="ri-hand-heart-line"></i>
+                    </div>
+                    <div class="option-text">Trust</div>
+                    <div class="check-mark"></div>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="footer">
+                <div class="footer-text">
+                    <span class="accent-dot"></span> Coming Soon
+                </div>
+                <div class="hashtag">#CredyVsGoofy</div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,12 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 
-export default function Toolbar() {
+export default function Toolbar(props) {
   const { activeTool, setActiveTool, activeColor, setActiveColor, recentColors, backgroundColor, setBackgroundColor, theme, toggleTheme } = useEditorStore();
   const [hoveredTool, setHoveredTool] = useState(null);
   const [expandedGroup, setExpandedGroup] = useState(null);
+  const toolbarRef = useRef(null);
 
   const toolGroups = [
+    {
+      id: "templates",
+      primary: { id: "templates", iconClass: "ri-sparkling-2-line", label: "Templates", shortcut: "T" },
+      nested: []
+    },
     {
       id: "move",
       primary: { id: "select", iconClass: "ri-cursor-fill", label: "Move Tool", shortcut: "V" },
@@ -18,13 +24,6 @@ export default function Toolbar() {
       nested: [
         { id: "lasso", iconClass: "ri-lasso-line", label: "Lasso Select", shortcut: "L" },
         { id: "polygon-select", iconClass: "ri-shape-line", label: "Polygon Select", shortcut: "L" }
-      ]
-    },
-    {
-      id: "magic",
-      primary: { id: "magic-wand", iconClass: "ri-magic-line", label: "Magic Wand", shortcut: "W" },
-      nested: [
-        { id: "quick-select", iconClass: "ri-brush-2-line", label: "Quick Selection", shortcut: "W" }
       ]
     },
     {
@@ -40,7 +39,9 @@ export default function Toolbar() {
     {
       id: "clone",
       primary: { id: "clone-stamp", iconClass: "ri-file-copy-2-line", label: "Clone Stamp", shortcut: "S" },
-      nested: []
+      nested: [
+        { id: "healing-brush", iconClass: "ri-magic-line", label: "Healing Brush", shortcut: "J" }
+      ]
     },
     {
       id: "paint",
@@ -86,15 +87,32 @@ export default function Toolbar() {
   ];
 
   const handleToolClick = (toolId, groupId) => {
+    const group = toolGroups.find((g) => g.id === groupId);
+    const selectedTool = group
+      ? [group.primary, ...group.nested].find((t) => t.id === toolId)
+      : null;
+    if (selectedTool?.disabled) return;
     setActiveTool(toolId);
     setExpandedGroup(null);
   };
 
   const handleGroupClick = (group, e) => {
     e.stopPropagation();
+    const allDisabled =
+      !!group.primary.disabled && group.nested.every((t) => !!t.disabled);
+    if (allDisabled) return;
+    
+    if (group.id === 'templates') {
+      if (typeof props.onToggleTemplates === 'function') {
+        props.onToggleTemplates();
+        return;
+      }
+    }
+
     if (group.nested.length > 0) {
       setExpandedGroup(expandedGroup === group.id ? null : group.id);
     } else {
+      if (group.primary.disabled) return;
       setActiveTool(group.primary.id);
     }
   };
@@ -118,20 +136,46 @@ export default function Toolbar() {
 
   const isDark = theme === 'dark';
   const colors = {
-    bg: isDark ? '#535353' : '#e8e8e8',
-    bgHover: isDark ? '#4a4a4a' : '#d0d0d0',
-    bgActive: isDark ? '#3a3a3a' : '#c0c0c0',
-    border: isDark ? '#3a3a3a' : '#c0c0c0',
-    text: isDark ? '#e0e0e0' : '#333333',
-    textMuted: isDark ? '#9aa0a6' : '#666666',
-    accent: '#1a73e8'
+    bg: isDark ? '#1a2432' : '#e8e8e8',
+    bgHover: isDark ? '#243244' : '#d0d0d0',
+    bgActive: isDark ? '#111b28' : '#c0c0c0',
+    border: isDark ? '#2f3f55' : '#c0c0c0',
+    text: isDark ? '#e6eef8' : '#333333',
+    textMuted: isDark ? '#9fb0c5' : '#666666',
+    accent: '#2d8fff'
   };
+  const popBg = isDark ? '#152031' : '#ffffff';
+  const popBorder = isDark ? '#2f3f55' : '#d0d0d0';
+  const popText = isDark ? '#e8eaed' : '#1a1a1a';
+  const popMuted = isDark ? '#9fb0c5' : '#666';
+
+  useEffect(() => {
+    const handleGlobalPointerDown = (event) => {
+      if (!toolbarRef.current?.contains(event.target)) {
+        setExpandedGroup(null);
+        setHoveredTool(null);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        setExpandedGroup(null);
+        setHoveredTool(null);
+      }
+    };
+
+    window.addEventListener('pointerdown', handleGlobalPointerDown);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('pointerdown', handleGlobalPointerDown);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
 
   return (
-    <div className="toolbar-vertical" style={{
+    <div ref={toolbarRef} className="toolbar-vertical" style={{
         display: 'flex',
         flexDirection: 'column',
-        width: '56px',
+        width: '50px',
         backgroundColor: colors.bg,
         borderRight: `1px solid ${colors.border}`,
         alignItems: 'center',
@@ -153,6 +197,8 @@ export default function Toolbar() {
           const isActive = activeTool === displayTool.id || group.nested.some(t => t.id === activeTool);
           const hasNested = group.nested.length > 0;
           const isExpanded = expandedGroup === group.id;
+          const allDisabled =
+            !!group.primary.disabled && group.nested.every((t) => !!t.disabled);
 
           return (
             <div 
@@ -165,8 +211,8 @@ export default function Toolbar() {
                 className={`toolbar-btn ${isActive ? 'active' : ''}`}
                 onClick={(e) => handleGroupClick(group, e)}
                 style={{
-                    width: '46px',
-                    height: '38px',
+                    width: '40px',
+                    height: '34px',
                     margin: '0',
                     border: 'none',
                     borderLeft: isActive ? `3px solid ${colors.accent}` : '3px solid transparent',
@@ -176,13 +222,14 @@ export default function Toolbar() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    cursor: 'pointer',
+                    cursor: allDisabled ? 'not-allowed' : 'pointer',
                     position: 'relative',
                     transition: 'all 0.15s ease',
-                    outline: 'none'
-                }}
-              >
-                <i className={displayTool.iconClass} style={{ fontSize: '18px' }} />
+                    outline: 'none',
+                    opacity: allDisabled ? 0.45 : 1,
+                  }}
+                >
+                <i className={displayTool.iconClass} style={{ fontSize: '17px' }} />
                 {hasNested && (
                     <span style={{ 
                       position: 'absolute', 
@@ -204,18 +251,18 @@ export default function Toolbar() {
                   left: '60px',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  backgroundColor: '#1a1a1a',
-                  color: '#e8eaed',
+                  backgroundColor: popBg,
+                  color: popText,
                   padding: '6px 12px',
                   borderRadius: '4px',
                   fontSize: '11px',
                   whiteSpace: 'nowrap',
                   zIndex: 1000,
-                  border: '1px solid #333',
+                  border: `1px solid ${popBorder}`,
                   boxShadow: '0 2px 10px rgba(0,0,0,0.4)',
                   pointerEvents: 'none'
                 }}>
-                  {displayTool.label} <span style={{ color: '#888', marginLeft: '8px', fontSize: '10px' }}>{displayTool.shortcut}</span>
+                  {displayTool.label} <span style={{ color: popMuted, marginLeft: '8px', fontSize: '10px' }}>{displayTool.shortcut}</span>
                 </div>
               )}
 
@@ -224,8 +271,8 @@ export default function Toolbar() {
                   position: 'absolute',
                   left: '60px',
                   top: '0',
-                  backgroundColor: '#1a1a1a',
-                  border: '1px solid #333',
+                  backgroundColor: popBg,
+                  border: `1px solid ${popBorder}`,
                   borderRadius: '6px',
                   padding: '4px',
                   zIndex: 1000,
@@ -236,21 +283,22 @@ export default function Toolbar() {
                     onClick={() => handleToolClick(group.primary.id, group.id)}
                     style={{
                       padding: '8px 12px',
-                      cursor: 'pointer',
+                      cursor: group.primary.disabled ? 'not-allowed' : 'pointer',
                       borderRadius: '4px',
                       backgroundColor: activeTool === group.primary.id ? '#1a73e8' : 'transparent',
-                      color: '#e8eaed',
+                      color: popText,
                       fontSize: '12px',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '10px',
-                      transition: 'background 0.15s'
+                      transition: 'background 0.15s',
+                      opacity: group.primary.disabled ? 0.45 : 1,
                     }}
                     onMouseEnter={(e) => {
-                      if (activeTool !== group.primary.id) e.target.style.backgroundColor = '#333';
+                        if (!group.primary.disabled && activeTool !== group.primary.id) e.currentTarget.style.backgroundColor = isDark ? '#333' : '#e9e9e9';
                     }}
                     onMouseLeave={(e) => {
-                      if (activeTool !== group.primary.id) e.target.style.backgroundColor = 'transparent';
+                      if (activeTool !== group.primary.id) e.currentTarget.style.backgroundColor = 'transparent';
                     }}
                   >
                     <i className={group.primary.iconClass} style={{ fontSize: '16px' }} />
@@ -264,21 +312,22 @@ export default function Toolbar() {
                       onClick={() => handleToolClick(tool.id, group.id)}
                       style={{
                         padding: '8px 12px',
-                        cursor: 'pointer',
+                        cursor: tool.disabled ? 'not-allowed' : 'pointer',
                         borderRadius: '4px',
                         backgroundColor: activeTool === tool.id ? '#1a73e8' : 'transparent',
-                        color: '#e8eaed',
+                      color: popText,
                         fontSize: '12px',
                         display: 'flex',
                         alignItems: 'center',
                         gap: '10px',
-                        transition: 'background 0.15s'
+                        transition: 'background 0.15s',
+                        opacity: tool.disabled ? 0.45 : 1,
                       }}
                       onMouseEnter={(e) => {
-                        if (activeTool !== tool.id) e.target.style.backgroundColor = '#333';
+                        if (!tool.disabled && activeTool !== tool.id) e.currentTarget.style.backgroundColor = isDark ? '#333' : '#e9e9e9';
                       }}
                       onMouseLeave={(e) => {
-                        if (activeTool !== tool.id) e.target.style.backgroundColor = 'transparent';
+                        if (activeTool !== tool.id) e.currentTarget.style.backgroundColor = 'transparent';
                       }}
                     >
                       <i className={tool.iconClass} style={{ fontSize: '16px' }} />
@@ -308,8 +357,8 @@ export default function Toolbar() {
         {/* Photoshop-style color boxes */}
         <div style={{ 
           position: 'relative',
-          width: '38px',
-          height: '38px',
+          width: '34px',
+          height: '34px',
           marginBottom: '4px'
         }}>
           {/* Background color (behind) */}
@@ -410,96 +459,19 @@ export default function Toolbar() {
           </button>
         </div>
 
-        {/* Quick color swatches */}
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: 'repeat(4, 1fr)', 
-          gap: '2px'
-        }}>
-          {['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'].map(color => (
+        {/* Quick color swatches — recent colors + save button */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '2px' }}>
+          {(recentColors && recentColors.length > 0 ? recentColors.slice(0, 8) : ['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff']).map((color, i) => (
             <div
-              key={color}
+              key={color + i}
               onClick={() => setActiveColor(color)}
+              title={color}
               style={{
-                width: '10px',
-                height: '10px',
+                width: '10px', height: '10px',
                 backgroundColor: color,
                 border: activeColor === color ? '1px solid #fff' : '1px solid #444',
-                borderRadius: '1px',
-                cursor: 'pointer'
+                borderRadius: '1px', cursor: 'pointer'
               }}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Quick Color Picker Section */}
-      <div style={{
-        marginTop: 'auto',
-        padding: '12px 8px',
-        borderTop: '1px solid #333'
-      }}>
-        {/* Active Color Display */}
-        <div style={{ 
-          display: 'flex', 
-          gap: '6px', 
-          marginBottom: '8px',
-          alignItems: 'center'
-        }}>
-          <input
-            type="color"
-            value={activeColor}
-            onChange={(e) => setActiveColor(e.target.value)}
-            style={{
-              width: '32px',
-              height: '32px',
-              border: '2px solid #555',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              backgroundColor: 'transparent'
-            }}
-            title="Foreground Color"
-          />
-          <input
-            type="color"
-            value={backgroundColor}
-            onChange={(e) => setBackgroundColor(e.target.value)}
-            style={{
-              width: '32px',
-              height: '32px',
-              border: '2px solid #555',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              backgroundColor: 'transparent'
-            }}
-            title="Background Color"
-          />
-        </div>
-
-        {/* Recent Colors Palette */}
-        <div style={{ fontSize: '9px', color: '#888', marginBottom: '4px' }}>RECENT</div>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(5, 1fr)',
-          gap: '4px'
-        }}>
-          {recentColors.slice(0, 10).map((color, i) => (
-            <div
-              key={i}
-              onClick={() => setActiveColor(color)}
-              style={{
-                width: '20px',
-                height: '20px',
-                backgroundColor: color,
-                border: activeColor === color ? '2px solid #fff' : '1px solid #444',
-                borderRadius: '3px',
-                cursor: 'pointer',
-                transition: 'transform 0.1s',
-                boxShadow: activeColor === color ? '0 0 4px rgba(255,255,255,0.5)' : 'none'
-              }}
-              onMouseEnter={(e) => e.target.style.transform = 'scale(1.1)'}
-              onMouseLeave={(e) => e.target.style.transform = 'scale(1)'}
-              title={color}
             />
           ))}
         </div>

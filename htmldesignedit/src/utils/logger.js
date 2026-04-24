@@ -43,8 +43,19 @@ export const logger = {
   /**
    * Error logging - always shows
    */
-  error: (...args) => {
-    console.error(...args);
+  error: (msg, detail) => {
+    console.error(msg, detail);
+    // Bridge to store for UI reporting
+    try {
+      // Dynamic import to avoid circular dependency
+      import('../store/editorStore').then(m => {
+        if (m.useEditorStore?.getState) {
+          m.useEditorStore.getState().logError(msg, detail);
+        }
+      });
+    } catch(e) {
+      console.warn('Could not bridge log to editor store:', e);
+    }
   },
 
   /**

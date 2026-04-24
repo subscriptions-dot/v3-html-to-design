@@ -12,6 +12,27 @@ dist
 dist-ssr
 *.local
 
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python/backend local state
+__pycache__/
+*.py[cod]
+backend/venv/
+backend/server.log
+
+# Local AI model weights and caches
+models/
+backend/models/*.pth
+backend/model_cache/
+backend/weights/
+
+# Local/generated editor backups
+*.bak
+*.backup
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

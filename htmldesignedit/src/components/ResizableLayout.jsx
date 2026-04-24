@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 
 export default function ResizableLayout({ left, center, right }) {
   const [leftW, setLeftW] = useState(280);
-  const [rightW, setRightW] = useState(280);
+  const [rightW, setRightW] = useState(320);
   
   const containerRef = useRef(null);
   const isResizingLeft = useRef(false);
@@ -16,13 +16,13 @@ export default function ResizableLayout({ left, center, right }) {
 
       if (isResizingLeft.current) {
         // Clamp between 200 and 400
-        const w = Math.max(200, Math.min(450, x));
+        const w = Math.max(220, Math.min(460, x));
         setLeftW(w);
       }
 
       if (isResizingRight.current) {
         // Right width is total - x
-        const w = Math.max(240, Math.min(450, bounds.width - x));
+        const w = Math.max(280, Math.min(520, bounds.width - x));
         setRightW(w);
       }
     };
@@ -54,15 +54,20 @@ export default function ResizableLayout({ left, center, right }) {
     document.body.style.userSelect = "none";
   };
 
+  const hasLeft = !!left;
+  const hasRight = !!right;
+
   return (
     <div className="resizable-layout" ref={containerRef}>
       {/* LEFT PANEL */}
-      <div className="r-panel" style={{ width: leftW }}>
-        {left}
-      </div>
+      {hasLeft && (
+        <div className="r-panel r-panel-left" style={{ width: leftW }}>
+          {left}
+        </div>
+      )}
 
       {/* RESIZER 1 */}
-      <div className="resizer" onMouseDown={startResizeLeft} />
+      {hasLeft && <div className="resizer" onMouseDown={startResizeLeft} />}
 
       {/* CENTER PANEL */}
       <div className="r-center">
@@ -70,12 +75,14 @@ export default function ResizableLayout({ left, center, right }) {
       </div>
 
       {/* RESIZER 2 */}
-      <div className="resizer" onMouseDown={startResizeRight} />
+      {hasRight && <div className="resizer" onMouseDown={startResizeRight} />}
 
       {/* RIGHT PANEL */}
-      <div className="r-panel" style={{ width: rightW }}>
-        {right}
-      </div>
+      {hasRight && (
+        <div className="r-panel r-panel-right" style={{ width: rightW }}>
+          {right}
+        </div>
+      )}
     </div>
   );
 }

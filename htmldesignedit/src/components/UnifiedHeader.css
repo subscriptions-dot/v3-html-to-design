@@ -1,0 +1,359 @@
+.unified-header {
+  height: 52px;
+  background: #141414; /* Pure professional dark */
+  border-bottom: 1px solid #282828;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 16px;
+  z-index: 1001;
+  position: relative;
+  user-select: none;
+  font-family: 'Inter', sans-serif;
+}
+
+.uh-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.uh-logo {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--accent);
+  letter-spacing: -0.5px;
+}
+
+.uh-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.uh-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.uh-tools-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #1e1e1e;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #333;
+}
+
+.uh-btn {
+  background: transparent;
+  border: none;
+  color: #aaaaaa;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.15s;
+}
+
+.uh-btn:hover {
+  background: #2a2a2a;
+  color: #ffffff;
+}
+
+.uh-btn.active {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.uh-btn-primary {
+  background: var(--accent);
+  color: white;
+}
+
+.uh-btn-primary:hover {
+  background: var(--accent-hover);
+  color: white;
+}
+
+.uh-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+}
+
+.uh-input {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  height: 28px;
+  border-radius: 4px;
+  padding: 0 8px;
+  font-size: 11px;
+  outline: none;
+}
+
+.uh-input:focus {
+  border-color: var(--accent);
+}
+
+.uh-select {
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  height: 24px;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.uh-select:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.uh-select:focus {
+  border-color: var(--accent);
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.uh-select optgroup {
+  background: #1e1e24;
+  color: #888;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.uh-select option {
+  background: #1e1e24;
+  color: #ffffff;
+  padding: 4px;
+}
+
+.uh-label {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.uh-value {
+  font-size: 11px;
+  color: var(--text-secondary);
+  min-width: 20px;
+}
+
+.uh-divider-v {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 4px;
+}
+
+.uh-slider {
+  appearance: none;
+  height: 4px;
+  background: var(--bg-tertiary);
+  border-radius: 2px;
+  outline: none;
+}
+
+.uh-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  background: var(--accent);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.uh-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+.uh-tools-options {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #1a1a1a;
+  padding: 2px 12px;
+  border-radius: 6px;
+  border: 1px solid #333;
+  min-height: 32px;
+}
+
+.default-options-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.auto-select-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+
+.uh-checkbox-container {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: #ccc;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+
+.uh-checkbox-container:hover {
+  background: rgba(255,255,255,0.05);
+}
+
+.uh-checkbox-container input {
+  margin: 0;
+  cursor: pointer;
+}
+
+.align-quick {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.align-quick button {
+  background: transparent;
+  border: none;
+  color: #999;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.align-quick button:hover {
+  background: #333;
+  color: #fff;
+}
+
+.align-quick button i {
+  font-size: 14px;
+}
+
+.v-sep {
+  width: 1px;
+  height: 18px;
+  background: #333;
+}
+
+.uh-status-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(0,0,0,0.2);
+  border: 1px solid #333;
+  cursor: pointer;
+}
+
+.uh-status-group:hover {
+  border-color: #444;
+  background: rgba(0,0,0,0.3);
+}
+
+.uh-toggle-group {
+  display: flex;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.uh-toggle-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.uh-toggle-btn.active {
+  background: var(--accent);
+  color: white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.uh-toggle-btn:not(.active):hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.uh-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(0, 0, 0, 0.1);
+  padding: 2px;
+  border-radius: 6px;
+}
+
+.uh-tool-btn, .uh-btn-icon {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.uh-tool-btn:hover, .uh-btn-icon:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.uh-btn-icon.active {
+  color: var(--accent);
+  background: rgba(19, 127, 236, 0.1);
+}
+
+.uh-tool-btn:active {
+  transform: scale(0.92);
+}
+

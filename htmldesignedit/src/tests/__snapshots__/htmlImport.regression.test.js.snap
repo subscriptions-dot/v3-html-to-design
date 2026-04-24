@@ -1,0 +1,1820 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Agency Quote - Digital Marketing.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 0,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 0,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 0,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 0,
+    "textShadow": 0,
+    "zIndex": 0,
+  },
+  "htmlLength": 4121,
+  "semanticHints": {
+    "accent": 2,
+    "card": 2,
+    "footer": 3,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 9,
+    "h1": 0,
+    "h2": 0,
+    "img": 0,
+    "p": 0,
+    "span": 1,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 2,
+      "token": "quote-line",
+    },
+    {
+      "freq": 1,
+      "token": "poster-container",
+    },
+    {
+      "freq": 1,
+      "token": "branding",
+    },
+    {
+      "freq": 1,
+      "token": "ri-flashlight-fill",
+    },
+    {
+      "freq": 1,
+      "token": "quote-wrapper",
+    },
+    {
+      "freq": 1,
+      "token": "highlight-box",
+    },
+    {
+      "freq": 1,
+      "token": "separator",
+    },
+    {
+      "freq": 1,
+      "token": "tagline",
+    },
+    {
+      "freq": 1,
+      "token": "footer",
+    },
+    {
+      "freq": 1,
+      "token": "ri-arrow-right-down-line",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for BESS Slide 5 - Option 2 Clean Minimal (1).html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 2,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 1,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 0,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 2,
+  },
+  "htmlLength": 8627,
+  "semanticHints": {
+    "accent": 2,
+    "card": 8,
+    "footer": 0,
+    "headline": 4,
+    "subheadline": 2,
+  },
+  "tags": {
+    "div": 26,
+    "h1": 0,
+    "h2": 0,
+    "img": 0,
+    "p": 0,
+    "span": 2,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 3,
+      "token": "feature-col",
+    },
+    {
+      "freq": 3,
+      "token": "feature-icon",
+    },
+    {
+      "freq": 3,
+      "token": "feature-text",
+    },
+    {
+      "freq": 2,
+      "token": "stat-card",
+    },
+    {
+      "freq": 2,
+      "token": "stat-number",
+    },
+    {
+      "freq": 2,
+      "token": "stat-label",
+    },
+    {
+      "freq": 1,
+      "token": "slide-container",
+    },
+    {
+      "freq": 1,
+      "token": "bg-pattern",
+    },
+    {
+      "freq": 1,
+      "token": "content-wrapper",
+    },
+    {
+      "freq": 1,
+      "token": "top-section",
+    },
+    {
+      "freq": 1,
+      "token": "logo-text",
+    },
+    {
+      "freq": 1,
+      "token": "ri-leaf-fill",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for BESS Slide 5 - Option 2 Clean Minimal.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 2,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 1,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 0,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 2,
+  },
+  "htmlLength": 8627,
+  "semanticHints": {
+    "accent": 2,
+    "card": 8,
+    "footer": 0,
+    "headline": 4,
+    "subheadline": 2,
+  },
+  "tags": {
+    "div": 26,
+    "h1": 0,
+    "h2": 0,
+    "img": 0,
+    "p": 0,
+    "span": 2,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 3,
+      "token": "feature-col",
+    },
+    {
+      "freq": 3,
+      "token": "feature-icon",
+    },
+    {
+      "freq": 3,
+      "token": "feature-text",
+    },
+    {
+      "freq": 2,
+      "token": "stat-card",
+    },
+    {
+      "freq": 2,
+      "token": "stat-number",
+    },
+    {
+      "freq": 2,
+      "token": "stat-label",
+    },
+    {
+      "freq": 1,
+      "token": "slide-container",
+    },
+    {
+      "freq": 1,
+      "token": "bg-pattern",
+    },
+    {
+      "freq": 1,
+      "token": "content-wrapper",
+    },
+    {
+      "freq": 1,
+      "token": "top-section",
+    },
+    {
+      "freq": 1,
+      "token": "logo-text",
+    },
+    {
+      "freq": 1,
+      "token": "ri-leaf-fill",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 2 Post 1 - Every Market Move.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 0,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 0,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 0,
+    "pseudoAfter": 0,
+    "pseudoBefore": 1,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 4,
+  },
+  "htmlLength": 9245,
+  "semanticHints": {
+    "accent": 0,
+    "card": 4,
+    "footer": 4,
+    "headline": 2,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 10,
+    "h1": 0,
+    "h2": 0,
+    "img": 0,
+    "p": 0,
+    "span": 0,
+    "svg": 1,
+  },
+  "topClassTokens": [
+    {
+      "freq": 1,
+      "token": "poster-container",
+    },
+    {
+      "freq": 1,
+      "token": "bg-gradient-orb",
+    },
+    {
+      "freq": 1,
+      "token": "graphic-section",
+    },
+    {
+      "freq": 1,
+      "token": "chart-svg",
+    },
+    {
+      "freq": 1,
+      "token": "text-section",
+    },
+    {
+      "freq": 1,
+      "token": "headline",
+    },
+    {
+      "freq": 1,
+      "token": "subcopy",
+    },
+    {
+      "freq": 1,
+      "token": "footer",
+    },
+    {
+      "freq": 1,
+      "token": "logo-group",
+    },
+    {
+      "freq": 1,
+      "token": "logo-icon",
+    },
+    {
+      "freq": 1,
+      "token": "ri-search-line",
+    },
+    {
+      "freq": 1,
+      "token": "logo-text",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 3 Post 2 - How Professionals Look.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 1,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 2,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 0,
+    "pseudoAfter": 1,
+    "pseudoBefore": 1,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 6,
+  },
+  "htmlLength": 8418,
+  "semanticHints": {
+    "accent": 3,
+    "card": 5,
+    "footer": 5,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 14,
+    "h1": 1,
+    "h2": 0,
+    "img": 0,
+    "p": 1,
+    "span": 3,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 2,
+      "token": "deco-circle",
+    },
+    {
+      "freq": 1,
+      "token": "container",
+    },
+    {
+      "freq": 1,
+      "token": "bg-pattern",
+    },
+    {
+      "freq": 1,
+      "token": "circle-1",
+    },
+    {
+      "freq": 1,
+      "token": "circle-2",
+    },
+    {
+      "freq": 1,
+      "token": "ri-arrow-right-up-line",
+    },
+    {
+      "freq": 1,
+      "token": "arrow-graphic",
+    },
+    {
+      "freq": 1,
+      "token": "content",
+    },
+    {
+      "freq": 1,
+      "token": "header",
+    },
+    {
+      "freq": 1,
+      "token": "eyebrow",
+    },
+    {
+      "freq": 1,
+      "token": "divider",
+    },
+    {
+      "freq": 1,
+      "token": "body-copy",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 4 Post 1 - Understand Before Explain.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 0,
+    "clipPath": 0,
+    "filter": 1,
+    "linearGradient": 3,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 0,
+    "pseudoBefore": 1,
+    "radialGradient": 0,
+    "textShadow": 0,
+    "zIndex": 6,
+  },
+  "htmlLength": 6756,
+  "semanticHints": {
+    "accent": 0,
+    "card": 2,
+    "footer": 3,
+    "headline": 3,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 9,
+    "h1": 1,
+    "h2": 0,
+    "img": 0,
+    "p": 1,
+    "span": 5,
+    "svg": 1,
+  },
+  "topClassTokens": [
+    {
+      "freq": 1,
+      "token": "container",
+    },
+    {
+      "freq": 1,
+      "token": "texture-grid",
+    },
+    {
+      "freq": 1,
+      "token": "shape-1",
+    },
+    {
+      "freq": 1,
+      "token": "shape-2",
+    },
+    {
+      "freq": 1,
+      "token": "noise-overlay",
+    },
+    {
+      "freq": 1,
+      "token": "market-line-svg",
+    },
+    {
+      "freq": 1,
+      "token": "content",
+    },
+    {
+      "freq": 1,
+      "token": "decorative-bar",
+    },
+    {
+      "freq": 1,
+      "token": "headline",
+    },
+    {
+      "freq": 1,
+      "token": "subcopy",
+    },
+    {
+      "freq": 1,
+      "token": "footer",
+    },
+    {
+      "freq": 1,
+      "token": "logo",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 4 Post 2 - Career Skill.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 0,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 2,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 0,
+    "pseudoAfter": 0,
+    "pseudoBefore": 1,
+    "radialGradient": 0,
+    "textShadow": 0,
+    "zIndex": 4,
+  },
+  "htmlLength": 5600,
+  "semanticHints": {
+    "accent": 5,
+    "card": 2,
+    "footer": 8,
+    "headline": 5,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 7,
+    "h1": 1,
+    "h2": 0,
+    "img": 0,
+    "p": 1,
+    "span": 4,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 2,
+      "token": "bg-circle",
+    },
+    {
+      "freq": 1,
+      "token": "card",
+    },
+    {
+      "freq": 1,
+      "token": "circle-1",
+    },
+    {
+      "freq": 1,
+      "token": "circle-2",
+    },
+    {
+      "freq": 1,
+      "token": "content-wrapper",
+    },
+    {
+      "freq": 1,
+      "token": "quote-icon",
+    },
+    {
+      "freq": 1,
+      "token": "accent-line",
+    },
+    {
+      "freq": 1,
+      "token": "headline",
+    },
+    {
+      "freq": 1,
+      "token": "subcopy",
+    },
+    {
+      "freq": 1,
+      "token": "footer",
+    },
+    {
+      "freq": 1,
+      "token": "ri-funds-line",
+    },
+    {
+      "freq": 1,
+      "token": "footer-icon",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 5 Post 1 - Understanding Starts Here (1).html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 2,
+    "clipPath": 0,
+    "filter": 2,
+    "linearGradient": 4,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 6,
+  },
+  "htmlLength": 9636,
+  "semanticHints": {
+    "accent": 3,
+    "card": 10,
+    "footer": 2,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 29,
+    "h1": 1,
+    "h2": 0,
+    "img": 0,
+    "p": 1,
+    "span": 1,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 6,
+      "token": "ui-bar",
+    },
+    {
+      "freq": 4,
+      "token": "ui-header",
+    },
+    {
+      "freq": 2,
+      "token": "dashboard-card",
+    },
+    {
+      "freq": 1,
+      "token": "poster",
+    },
+    {
+      "freq": 1,
+      "token": "visual-layer",
+    },
+    {
+      "freq": 1,
+      "token": "grid-pattern",
+    },
+    {
+      "freq": 1,
+      "token": "accent-shape",
+    },
+    {
+      "freq": 1,
+      "token": "card-1",
+    },
+    {
+      "freq": 1,
+      "token": "ui-chart-area",
+    },
+    {
+      "freq": 1,
+      "token": "card-2",
+    },
+    {
+      "freq": 1,
+      "token": "bottom-gradient",
+    },
+    {
+      "freq": 1,
+      "token": "content-layer",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 5 Post 1 - Understanding Starts Here (2).html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 1,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 1,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 0,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 2,
+    "textShadow": 0,
+    "zIndex": 5,
+  },
+  "htmlLength": 5941,
+  "semanticHints": {
+    "accent": 2,
+    "card": 2,
+    "footer": 0,
+    "headline": 2,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 8,
+    "h1": 1,
+    "h2": 0,
+    "img": 0,
+    "p": 1,
+    "span": 0,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 1,
+      "token": "container",
+    },
+    {
+      "freq": 1,
+      "token": "bg-circle-1",
+    },
+    {
+      "freq": 1,
+      "token": "bg-circle-2",
+    },
+    {
+      "freq": 1,
+      "token": "content-wrapper",
+    },
+    {
+      "freq": 1,
+      "token": "quote-mark",
+    },
+    {
+      "freq": 1,
+      "token": "headline",
+    },
+    {
+      "freq": 1,
+      "token": "subcopy-wrapper",
+    },
+    {
+      "freq": 1,
+      "token": "accent-line",
+    },
+    {
+      "freq": 1,
+      "token": "subcopy",
+    },
+    {
+      "freq": 1,
+      "token": "cta-button",
+    },
+    {
+      "freq": 1,
+      "token": "ri-arrow-right-line",
+    },
+    {
+      "freq": 1,
+      "token": "logo-area",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 5 Post 1 - Understanding Starts Here (3).html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 2,
+    "clipPath": 0,
+    "filter": 2,
+    "linearGradient": 4,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 6,
+  },
+  "htmlLength": 9636,
+  "semanticHints": {
+    "accent": 3,
+    "card": 10,
+    "footer": 2,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 29,
+    "h1": 1,
+    "h2": 0,
+    "img": 0,
+    "p": 1,
+    "span": 1,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 6,
+      "token": "ui-bar",
+    },
+    {
+      "freq": 4,
+      "token": "ui-header",
+    },
+    {
+      "freq": 2,
+      "token": "dashboard-card",
+    },
+    {
+      "freq": 1,
+      "token": "poster",
+    },
+    {
+      "freq": 1,
+      "token": "visual-layer",
+    },
+    {
+      "freq": 1,
+      "token": "grid-pattern",
+    },
+    {
+      "freq": 1,
+      "token": "accent-shape",
+    },
+    {
+      "freq": 1,
+      "token": "card-1",
+    },
+    {
+      "freq": 1,
+      "token": "ui-chart-area",
+    },
+    {
+      "freq": 1,
+      "token": "card-2",
+    },
+    {
+      "freq": 1,
+      "token": "bottom-gradient",
+    },
+    {
+      "freq": 1,
+      "token": "content-layer",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 5 Post 1 - Understanding Starts Here.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 2,
+    "clipPath": 0,
+    "filter": 2,
+    "linearGradient": 4,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 6,
+  },
+  "htmlLength": 9636,
+  "semanticHints": {
+    "accent": 3,
+    "card": 10,
+    "footer": 2,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 29,
+    "h1": 1,
+    "h2": 0,
+    "img": 0,
+    "p": 1,
+    "span": 1,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 6,
+      "token": "ui-bar",
+    },
+    {
+      "freq": 4,
+      "token": "ui-header",
+    },
+    {
+      "freq": 2,
+      "token": "dashboard-card",
+    },
+    {
+      "freq": 1,
+      "token": "poster",
+    },
+    {
+      "freq": 1,
+      "token": "visual-layer",
+    },
+    {
+      "freq": 1,
+      "token": "grid-pattern",
+    },
+    {
+      "freq": 1,
+      "token": "accent-shape",
+    },
+    {
+      "freq": 1,
+      "token": "card-1",
+    },
+    {
+      "freq": 1,
+      "token": "ui-chart-area",
+    },
+    {
+      "freq": 1,
+      "token": "card-2",
+    },
+    {
+      "freq": 1,
+      "token": "bottom-gradient",
+    },
+    {
+      "freq": 1,
+      "token": "content-layer",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 5 Post 3 - Where Understanding Begins (1).html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 1,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 3,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 0,
+    "textShadow": 0,
+    "zIndex": 3,
+  },
+  "htmlLength": 8081,
+  "semanticHints": {
+    "accent": 3,
+    "card": 5,
+    "footer": 4,
+    "headline": 5,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 13,
+    "h1": 1,
+    "h2": 0,
+    "img": 0,
+    "p": 1,
+    "span": 0,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 3,
+      "token": "graphic-element",
+    },
+    {
+      "freq": 1,
+      "token": "container",
+    },
+    {
+      "freq": 1,
+      "token": "grid-texture",
+    },
+    {
+      "freq": 1,
+      "token": "circle-1",
+    },
+    {
+      "freq": 1,
+      "token": "circle-2",
+    },
+    {
+      "freq": 1,
+      "token": "line-accent",
+    },
+    {
+      "freq": 1,
+      "token": "content-wrapper",
+    },
+    {
+      "freq": 1,
+      "token": "header-section",
+    },
+    {
+      "freq": 1,
+      "token": "headline",
+    },
+    {
+      "freq": 1,
+      "token": "divider",
+    },
+    {
+      "freq": 1,
+      "token": "bottom-section",
+    },
+    {
+      "freq": 1,
+      "token": "subcopy-container",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Bucket 5 Post 3 - Where Understanding Begins.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 1,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 3,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 0,
+    "textShadow": 0,
+    "zIndex": 3,
+  },
+  "htmlLength": 8081,
+  "semanticHints": {
+    "accent": 3,
+    "card": 5,
+    "footer": 4,
+    "headline": 5,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 13,
+    "h1": 1,
+    "h2": 0,
+    "img": 0,
+    "p": 1,
+    "span": 0,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 3,
+      "token": "graphic-element",
+    },
+    {
+      "freq": 1,
+      "token": "container",
+    },
+    {
+      "freq": 1,
+      "token": "grid-texture",
+    },
+    {
+      "freq": 1,
+      "token": "circle-1",
+    },
+    {
+      "freq": 1,
+      "token": "circle-2",
+    },
+    {
+      "freq": 1,
+      "token": "line-accent",
+    },
+    {
+      "freq": 1,
+      "token": "content-wrapper",
+    },
+    {
+      "freq": 1,
+      "token": "header-section",
+    },
+    {
+      "freq": 1,
+      "token": "headline",
+    },
+    {
+      "freq": 1,
+      "token": "divider",
+    },
+    {
+      "freq": 1,
+      "token": "bottom-section",
+    },
+    {
+      "freq": 1,
+      "token": "subcopy-container",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Credy vs Goofy - Animated Storyboard v2.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 0,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 2,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 0,
+    "pseudoBefore": 0,
+    "radialGradient": 0,
+    "textShadow": 1,
+    "zIndex": 2,
+  },
+  "htmlLength": 24442,
+  "semanticHints": {
+    "accent": 3,
+    "card": 16,
+    "footer": 0,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 135,
+    "h1": 6,
+    "h2": 0,
+    "img": 0,
+    "p": 2,
+    "span": 103,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 30,
+      "token": "chip",
+    },
+    {
+      "freq": 30,
+      "token": "note-line",
+    },
+    {
+      "freq": 30,
+      "token": "note-tag",
+    },
+    {
+      "freq": 15,
+      "token": "white",
+    },
+    {
+      "freq": 10,
+      "token": "frame-card",
+    },
+    {
+      "freq": 10,
+      "token": "frame-header",
+    },
+    {
+      "freq": 10,
+      "token": "frame-number",
+    },
+    {
+      "freq": 10,
+      "token": "frame-content",
+    },
+    {
+      "freq": 10,
+      "token": "chip-row",
+    },
+    {
+      "freq": 10,
+      "token": "action-notes",
+    },
+    {
+      "freq": 6,
+      "token": "contrast-word",
+    },
+    {
+      "freq": 5,
+      "token": "red",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Credy vs Goofy - Cinematic Teaser Storyboard (1).html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 2,
+    "clipPath": 0,
+    "filter": 2,
+    "linearGradient": 9,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 2,
+    "pseudoBefore": 2,
+    "radialGradient": 6,
+    "textShadow": 4,
+    "zIndex": 4,
+  },
+  "htmlLength": 17816,
+  "semanticHints": {
+    "accent": 8,
+    "card": 13,
+    "footer": 0,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 71,
+    "h1": 0,
+    "h2": 8,
+    "img": 0,
+    "p": 4,
+    "span": 20,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 16,
+      "token": "text-white",
+    },
+    {
+      "freq": 10,
+      "token": "frame-card",
+    },
+    {
+      "freq": 10,
+      "token": "frame-header",
+    },
+    {
+      "freq": 10,
+      "token": "ri-time-line",
+    },
+    {
+      "freq": 10,
+      "token": "frame-content",
+    },
+    {
+      "freq": 8,
+      "token": "vignette",
+    },
+    {
+      "freq": 7,
+      "token": "grid-overlay",
+    },
+    {
+      "freq": 7,
+      "token": "text-red",
+    },
+    {
+      "freq": 4,
+      "token": "text-huge",
+    },
+    {
+      "freq": 3,
+      "token": "math-row",
+    },
+    {
+      "freq": 2,
+      "token": "particle",
+    },
+    {
+      "freq": 2,
+      "token": "split-item",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Credy vs Goofy - Cinematic Teaser Storyboard (2).html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 2,
+    "clipPath": 0,
+    "filter": 2,
+    "linearGradient": 9,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 2,
+    "pseudoBefore": 2,
+    "radialGradient": 6,
+    "textShadow": 4,
+    "zIndex": 4,
+  },
+  "htmlLength": 17816,
+  "semanticHints": {
+    "accent": 8,
+    "card": 13,
+    "footer": 0,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 71,
+    "h1": 0,
+    "h2": 8,
+    "img": 0,
+    "p": 4,
+    "span": 20,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 16,
+      "token": "text-white",
+    },
+    {
+      "freq": 10,
+      "token": "frame-card",
+    },
+    {
+      "freq": 10,
+      "token": "frame-header",
+    },
+    {
+      "freq": 10,
+      "token": "ri-time-line",
+    },
+    {
+      "freq": 10,
+      "token": "frame-content",
+    },
+    {
+      "freq": 8,
+      "token": "vignette",
+    },
+    {
+      "freq": 7,
+      "token": "grid-overlay",
+    },
+    {
+      "freq": 7,
+      "token": "text-red",
+    },
+    {
+      "freq": 4,
+      "token": "text-huge",
+    },
+    {
+      "freq": 3,
+      "token": "math-row",
+    },
+    {
+      "freq": 2,
+      "token": "particle",
+    },
+    {
+      "freq": 2,
+      "token": "split-item",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for CredyVsGoofy Instagram Campaign Posts (1).html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 0,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 4,
+    "mask": 2,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 1,
+    "pseudoBefore": 0,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 5,
+  },
+  "htmlLength": 11049,
+  "semanticHints": {
+    "accent": 2,
+    "card": 0,
+    "footer": 5,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 39,
+    "h1": 4,
+    "h2": 1,
+    "img": 0,
+    "p": 6,
+    "span": 8,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 16,
+      "token": "corner",
+    },
+    {
+      "freq": 4,
+      "token": "post",
+    },
+    {
+      "freq": 4,
+      "token": "grid-bg",
+    },
+    {
+      "freq": 4,
+      "token": "tl",
+    },
+    {
+      "freq": 4,
+      "token": "tr",
+    },
+    {
+      "freq": 4,
+      "token": "bl",
+    },
+    {
+      "freq": 4,
+      "token": "br",
+    },
+    {
+      "freq": 4,
+      "token": "hashtag",
+    },
+    {
+      "freq": 4,
+      "token": "poll-item",
+    },
+    {
+      "freq": 2,
+      "token": "visual-item",
+    },
+    {
+      "freq": 1,
+      "token": "post-1",
+    },
+    {
+      "freq": 1,
+      "token": "content-wrapper",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for CredyVsGoofy Instagram Campaign Posts (2).html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 0,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 4,
+    "mask": 2,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 1,
+    "pseudoBefore": 0,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 5,
+  },
+  "htmlLength": 11049,
+  "semanticHints": {
+    "accent": 2,
+    "card": 0,
+    "footer": 5,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 39,
+    "h1": 4,
+    "h2": 1,
+    "img": 0,
+    "p": 6,
+    "span": 8,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 16,
+      "token": "corner",
+    },
+    {
+      "freq": 4,
+      "token": "post",
+    },
+    {
+      "freq": 4,
+      "token": "grid-bg",
+    },
+    {
+      "freq": 4,
+      "token": "tl",
+    },
+    {
+      "freq": 4,
+      "token": "tr",
+    },
+    {
+      "freq": 4,
+      "token": "bl",
+    },
+    {
+      "freq": 4,
+      "token": "br",
+    },
+    {
+      "freq": 4,
+      "token": "hashtag",
+    },
+    {
+      "freq": 4,
+      "token": "poll-item",
+    },
+    {
+      "freq": 2,
+      "token": "visual-item",
+    },
+    {
+      "freq": 1,
+      "token": "post-1",
+    },
+    {
+      "freq": 1,
+      "token": "content-wrapper",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for CredyVsGoofy Instagram Campaign Posts.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 0,
+    "clipPath": 0,
+    "filter": 0,
+    "linearGradient": 4,
+    "mask": 2,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 1,
+    "pseudoAfter": 1,
+    "pseudoBefore": 0,
+    "radialGradient": 1,
+    "textShadow": 0,
+    "zIndex": 5,
+  },
+  "htmlLength": 11049,
+  "semanticHints": {
+    "accent": 2,
+    "card": 0,
+    "footer": 5,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 39,
+    "h1": 4,
+    "h2": 1,
+    "img": 0,
+    "p": 6,
+    "span": 8,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 16,
+      "token": "corner",
+    },
+    {
+      "freq": 4,
+      "token": "post",
+    },
+    {
+      "freq": 4,
+      "token": "grid-bg",
+    },
+    {
+      "freq": 4,
+      "token": "tl",
+    },
+    {
+      "freq": 4,
+      "token": "tr",
+    },
+    {
+      "freq": 4,
+      "token": "bl",
+    },
+    {
+      "freq": 4,
+      "token": "br",
+    },
+    {
+      "freq": 4,
+      "token": "hashtag",
+    },
+    {
+      "freq": 4,
+      "token": "poll-item",
+    },
+    {
+      "freq": 2,
+      "token": "visual-item",
+    },
+    {
+      "freq": 1,
+      "token": "post-1",
+    },
+    {
+      "freq": 1,
+      "token": "content-wrapper",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Digital 100 - Color Option 1 - Classic Gold & Navy.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 2,
+    "clipPath": 0,
+    "filter": 1,
+    "linearGradient": 3,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 0,
+    "pseudoAfter": 2,
+    "pseudoBefore": 2,
+    "radialGradient": 1,
+    "textShadow": 2,
+    "zIndex": 6,
+  },
+  "htmlLength": 9141,
+  "semanticHints": {
+    "accent": 3,
+    "card": 9,
+    "footer": 4,
+    "headline": 0,
+    "subheadline": 6,
+  },
+  "tags": {
+    "div": 14,
+    "h1": 1,
+    "h2": 0,
+    "img": 3,
+    "p": 0,
+    "span": 2,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 5,
+      "token": "sparkle",
+    },
+    {
+      "freq": 3,
+      "token": "ri-sparkling-fill",
+    },
+    {
+      "freq": 2,
+      "token": "portrait-card",
+    },
+    {
+      "freq": 2,
+      "token": "img-frame",
+    },
+    {
+      "freq": 2,
+      "token": "name-tag",
+    },
+    {
+      "freq": 2,
+      "token": "highlight",
+    },
+    {
+      "freq": 1,
+      "token": "container",
+    },
+    {
+      "freq": 1,
+      "token": "bg-glow",
+    },
+    {
+      "freq": 1,
+      "token": "s1",
+    },
+    {
+      "freq": 1,
+      "token": "s2",
+    },
+    {
+      "freq": 1,
+      "token": "s3",
+    },
+    {
+      "freq": 1,
+      "token": "ri-star-fill",
+    },
+  ],
+}
+`;
+
+exports[`Real HTML Regression Profiles (12 samples) > captures stable import signal snapshot for Digital 100 - Layout 4 - Spotlight Style.html 1`] = `
+{
+  "cssSignals": {
+    "backdropFilter": 0,
+    "boxShadow": 5,
+    "clipPath": 0,
+    "filter": 2,
+    "linearGradient": 7,
+    "mask": 0,
+    "mixBlendMode": 0,
+    "multiBackgroundDecl": 0,
+    "pseudoAfter": 2,
+    "pseudoBefore": 2,
+    "radialGradient": 4,
+    "textShadow": 2,
+    "zIndex": 7,
+  },
+  "htmlLength": 12288,
+  "semanticHints": {
+    "accent": 0,
+    "card": 6,
+    "footer": 6,
+    "headline": 0,
+    "subheadline": 0,
+  },
+  "tags": {
+    "div": 40,
+    "h1": 1,
+    "h2": 0,
+    "img": 2,
+    "p": 0,
+    "span": 0,
+    "svg": 0,
+  },
+  "topClassTokens": [
+    {
+      "freq": 13,
+      "token": "particle",
+    },
+    {
+      "freq": 6,
+      "token": "shimmer",
+    },
+    {
+      "freq": 2,
+      "token": "portrait-card",
+    },
+    {
+      "freq": 2,
+      "token": "image-frame",
+    },
+    {
+      "freq": 2,
+      "token": "portrait-img",
+    },
+    {
+      "freq": 2,
+      "token": "name-plate",
+    },
+    {
+      "freq": 2,
+      "token": "name-text",
+    },
+    {
+      "freq": 2,
+      "token": "name-decoration",
+    },
+    {
+      "freq": 1,
+      "token": "poster",
+    },
+    {
+      "freq": 1,
+      "token": "glow-overlay",
+    },
+    {
+      "freq": 1,
+      "token": "particles",
+    },
+    {
+      "freq": 1,
+      "token": "header",
+    },
+  ],
+}
+`;

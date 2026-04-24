@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { TEMPLATES, createProjectFromTemplate } from '../utils/templates';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
 // Convert units to pixels for canvas
 const convertToPixels = (value, unit, dpi = 72) => {
@@ -44,59 +49,24 @@ export default function NewProjectDialog({ onClose }) {
   const tabs = ['Social', 'Print', 'Photo', 'Screen', 'Mobile', 'Ads'];
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        onClick={onClose}
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.8)',
-          zIndex: 9998,
-        }}
-      />
-
-      {/* Dialog */}
-      <div
-        style={{
-          position: 'fixed',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          width: '90vw',
-          maxWidth: 900,
-          height: '80vh',
-          maxHeight: 600,
-          background: '#2a2a2a',
-          borderRadius: 8,
-          boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-          zIndex: 9999,
-          display: 'flex',
-          overflow: 'hidden',
-        }}
-      >
+    <Dialog open={true} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-[900px] h-[80vh] max-h-[600px] p-0 flex gap-0 overflow-hidden bg-card border-border">
+        <DialogHeader className="sr-only">
+          <DialogTitle>Create New Project</DialogTitle>
+          <DialogDescription>
+            Choose a preset and configure canvas settings such as dimensions, DPI, and background.
+          </DialogDescription>
+        </DialogHeader>
         {/* Left Panel - Templates */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', borderRight: '1px solid #3a3a3a' }}>
+        <div className="flex-1 flex flex-col border-r border-border">
           {/* Tabs */}
-          <div style={{ display: 'flex', borderBottom: '1px solid #3a3a3a', background: '#222' }}>
+          <div className="flex border-b border-border bg-muted/50">
             {tabs.map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                style={{
-                  flex: 1,
-                  padding: '10px 8px',
-                  background: activeTab === tab ? '#3a3a3a' : 'transparent',
-                  border: 'none',
-                  color: activeTab === tab ? '#fff' : '#999',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  fontWeight: 500,
-                  transition: 'all 0.2s',
-                }}
+                className={`flex-1 py-2.5 px-2 text-xs font-medium cursor-pointer transition-colors outline-none
+                  ${activeTab === tab ? 'bg-card text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
               >
                 {tab}
               </button>
@@ -104,8 +74,8 @@ export default function NewProjectDialog({ onClose }) {
           </div>
 
           {/* Template Grid */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+          <div className="flex-1 overflow-y-auto p-4">
+            <div className="grid grid-cols-3 gap-4">
               {TEMPLATES[activeTab]?.templates?.map((template) => {
                 const aspectRatio = template.width / template.height;
                 const isWide = aspectRatio > 1.5;
@@ -133,33 +103,18 @@ export default function NewProjectDialog({ onClose }) {
                         onClose();
                       }
                     }}
-                    style={{
-                      cursor: 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: 8,
-                    }}
+                    className="cursor-pointer flex flex-col items-center gap-2 group"
                   >
                     <div
-                      style={{
-                        width: boxWidth,
-                        height: boxHeight,
-                        border: selectedTemplate === template.name ? '2px solid #1a73e8' : '1px solid #555',
-                        background: '#1a1a1a',
-                        borderRadius: 4,
-                        transition: 'all 0.2s',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '32px'
-                      }}
+                      style={{ width: boxWidth, height: boxHeight }}
+                      className={`flex items-center justify-center text-3xl bg-muted rounded transition-all
+                        ${selectedTemplate === template.name ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : 'border border-border group-hover:border-muted-foreground'}`}
                     >
                       {template.icon}
                     </div>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 11, color: '#ddd', fontWeight: 500 }}>{template.name}</div>
-                      <div style={{ fontSize: 10, color: '#888' }}>
+                    <div className="text-center">
+                      <div className="text-[11px] text-foreground font-medium">{template.name}</div>
+                      <div className="text-[10px] text-muted-foreground">
                         {template.width} × {template.height} px
                       </div>
                     </div>
@@ -171,33 +126,28 @@ export default function NewProjectDialog({ onClose }) {
         </div>
 
         {/* Right Panel - Settings */}
-        <div style={{ width: 300, padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#fff' }}>New Project</h3>
+        <div className="w-[300px] p-5 flex flex-col gap-4 bg-card">
+          <h3 className="m-0 text-base font-semibold text-foreground">New Project</h3>
 
           {/* Name */}
-          <div>
-            <label style={{ display: 'block', fontSize: 11, color: '#999', marginBottom: 4 }}>Name</label>
-            <input
+          <div className="grid gap-1.5">
+            <Label htmlFor="new-project-name" className="text-[11px] text-muted-foreground">Name</Label>
+            <Input
+              id="new-project-name"
+              name="project_name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                background: '#1a1a1a',
-                border: '1px solid #3a3a3a',
-                borderRadius: 4,
-                color: '#fff',
-                fontSize: 13,
-              }}
             />
           </div>
 
           {/* Dimensions */}
-          <div style={{ display: 'flex', gap: 8 }}>
-            <div style={{ flex: 1 }}>
-              <label style={{ display: 'block', fontSize: 11, color: '#999', marginBottom: 4 }}>Width</label>
-              <input
+          <div className="flex gap-2">
+            <div className="grid gap-1.5 flex-1">
+              <Label htmlFor="new-project-width" className="text-[11px] text-muted-foreground">Width</Label>
+              <Input
+                id="new-project-width"
+                name="project_width"
                 type="number"
                 min="1"
                 max="10000"
@@ -210,20 +160,13 @@ export default function NewProjectDialog({ onClose }) {
                     setWidth(1);
                   }
                 }}
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  background: '#1a1a1a',
-                  border: '1px solid #3a3a3a',
-                  borderRadius: 4,
-                  color: '#fff',
-                  fontSize: 13,
-                }}
               />
             </div>
-            <div style={{ flex: 1 }}>
-              <label style={{ display: 'block', fontSize: 11, color: '#999', marginBottom: 4 }}>Height</label>
-              <input
+            <div className="grid gap-1.5 flex-1">
+              <Label htmlFor="new-project-height" className="text-[11px] text-muted-foreground">Height</Label>
+              <Input
+                id="new-project-height"
+                name="project_height"
                 type="number"
                 min="1"
                 max="10000"
@@ -236,111 +179,75 @@ export default function NewProjectDialog({ onClose }) {
                     setHeight(1);
                   }
                 }}
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  background: '#1a1a1a',
-                  border: '1px solid #3a3a3a',
-                  borderRadius: 4,
-                  color: '#fff',
-                  fontSize: 13,
-                }}
               />
             </div>
           </div>
 
           {/* Units */}
-          <div>
-            <label style={{ display: 'block', fontSize: 11, color: '#999', marginBottom: 4 }}>Units</label>
-            <select
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                background: '#1a1a1a',
-                border: '1px solid #3a3a3a',
-                borderRadius: 4,
-                color: '#fff',
-                fontSize: 13,
-              }}
-            >
-              <option>Pixels</option>
-            </select>
+          <div className="grid gap-1.5">
+            <Label htmlFor="new-project-units" className="text-[11px] text-muted-foreground">Units</Label>
+            <Select defaultValue="px">
+              <SelectTrigger id="new-project-units" aria-label="Units">
+                <SelectValue placeholder="Pixels" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="px">Pixels</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           {/* DPI */}
-          <div>
-            <label style={{ display: 'block', fontSize: 11, color: '#999', marginBottom: 4 }}>DPI</label>
-            <select
-              value={dpi}
-              onChange={(e) => setDpi(Number(e.target.value))}
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                background: '#1a1a1a',
-                border: '1px solid #3a3a3a',
-                borderRadius: 4,
-                color: '#fff',
-                fontSize: 13,
-              }}
-            >
-              <option value={72}>72</option>
-              <option value={150}>150</option>
-              <option value={300}>300</option>
-            </select>
+          <div className="grid gap-1.5">
+            <Label htmlFor="new-project-dpi" className="text-[11px] text-muted-foreground">DPI</Label>
+            <Select value={String(dpi)} onValueChange={(v) => setDpi(Number(v))}>
+              <SelectTrigger id="new-project-dpi" aria-label="DPI">
+                <SelectValue placeholder="DPI" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="72">72</SelectItem>
+                <SelectItem value="150">150</SelectItem>
+                <SelectItem value="300">300</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           {/* Background */}
-          <div>
-            <label style={{ display: 'block', fontSize: 11, color: '#999', marginBottom: 4 }}>Background</label>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <select
-                value={background}
-                onChange={(e) => setBackground(e.target.value)}
-                style={{
-                  flex: 1,
-                  padding: '8px 10px',
-                  background: '#1a1a1a',
-                  border: '1px solid #3a3a3a',
-                  borderRadius: 4,
-                  color: '#fff',
-                  fontSize: 13,
-                }}
-              >
-                <option value="#ffffff">White</option>
-                <option value="#000000">Black</option>
-                <option value="transparent">Transparent</option>
-              </select>
-              <input
-                type="color"
-                value={background === 'transparent' ? '#ffffff' : background}
-                onChange={(e) => setBackground(e.target.value)}
-                style={{ width: 40, height: 36, border: '1px solid #3a3a3a', borderRadius: 4, cursor: 'pointer' }}
-              />
+          <div className="grid gap-1.5">
+            <Label htmlFor="new-project-background" className="text-[11px] text-muted-foreground">Background</Label>
+            <div className="flex gap-2 items-center">
+              <Select value={background} onValueChange={setBackground}>
+                <SelectTrigger id="new-project-background" className="flex-1" aria-label="Background">
+                  <SelectValue placeholder="Background" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="#ffffff">White</SelectItem>
+                  <SelectItem value="#000000">Black</SelectItem>
+                  <SelectItem value="transparent">Transparent</SelectItem>
+                </SelectContent>
+              </Select>
+              <div className="h-9 w-9 overflow-hidden rounded-md border border-input cursor-pointer shrink-0">
+                <input
+                  id="new-project-background-color"
+                  name="project_background_color"
+                  aria-label="Background color picker"
+                  type="color"
+                  value={background === 'transparent' ? '#ffffff' : background}
+                  onChange={(e) => setBackground(e.target.value)}
+                  className="w-12 h-12 -ml-1 -mt-1 cursor-pointer"
+                />
+              </div>
             </div>
           </div>
 
           {/* Create Button */}
-          <button
+          <Button
             onClick={handleCreate}
-            style={{
-              marginTop: 'auto',
-              padding: '10px 20px',
-              background: '#1a73e8',
-              border: 'none',
-              borderRadius: 4,
-              color: '#fff',
-              fontSize: 14,
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'background 0.2s',
-            }}
-            onMouseEnter={(e) => (e.target.style.background = '#1557b0')}
-            onMouseLeave={(e) => (e.target.style.background = '#1a73e8')}
+            className="mt-auto w-full"
           >
             Create
-          </button>
+          </Button>
         </div>
-      </div>
-    </>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,9 +1,15 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import path from 'path'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "./src"),
+    },
+  },
   build: {
     chunkSizeWarningLimit: 550,
     rollupOptions: {
@@ -25,8 +31,25 @@ export default defineConfig({
     },
   },
   server: {
-    host: '0.0.0.0',
-    port: 5000,
+    host: '127.0.0.1',
+    port: 5173,
     allowedHosts: true,
+    hmr: {
+      overlay: true,
+      clientPort: 5173,
+      timeout: 30000,
+    },
+    watch: {
+      usePolling: true,
+      interval: 300,
+    },
+    fs: {
+      strict: false,
+    },
+  },
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: './src/tests/setup.js',
   },
 })
